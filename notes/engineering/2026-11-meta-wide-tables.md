@@ -118,9 +118,10 @@ query per table compares every row of `meta()` with those values.
 
 ## What this does not do
 
-- It does not report the stack overflow to DuckDB. The reproduction needs no
-  extension: a table of 12 rows and 351 columns, and `SELECT count(DISTINCT
-  COLUMNS(*)) FROM wide`.
+- It does not fix the stack overflow in DuckDB. That is reported as
+  duckdb/duckdb#29937. The reproduction needs no extension: a table of 12 rows
+  and 351 columns, and `SELECT count(DISTINCT COLUMNS(*)) FROM wide`. The
+  batches can stay when DuckDB fixes it, because they also plan faster.
 - Two batches can see different states of the table when another connection
   writes in between. Their `n_rows` can then differ. The numeric query and the
   mode queries were already separate queries before this change.
