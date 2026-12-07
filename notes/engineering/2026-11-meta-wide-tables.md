@@ -24,15 +24,20 @@ the plan is as deep as the number of DISTINCT aggregates.
 A recursive walk over that plan runs out of stack at about 350 levels. The main
 thread of a Windows program has 1 MB of stack. `EXPLAIN` alone ends the process,
 so the failure is in planning. The same query as plain SQL fails without the
-extension. Which function overflows was not looked for.
+extension. With only the `join_order` step disabled, 501 DISTINCT aggregates
+pass and 1,001 end the process. So `join_order` seems to be the first step that
+runs out of stack, and the deep plan is enough on its own at a larger size.
 
-The step has two more costs, and both are reported upstream: planning time
-(duckdb/duckdb#26865, closed) and memory (duckdb/duckdb#27754, open). On a
-12-row table, 300 DISTINCT aggregates took 2.5 s on 2.0.0 and 0.1 s on 1.4.3.
+The step has two more costs, and both were reported upstream: planning time
+(duckdb/duckdb#26865) and memory (duckdb/duckdb#27754). Both are closed. The
+memory fix is on DuckDB's main branch only, and it does not change the plan. On
+a 12-row table, 300 DISTINCT aggregates took 2.5 s on 2.0.0 and 0.1 s on 1.4.3.
 
 DuckDB 1.4.3 and 1.5.6 do not have the step. DuckDB 2.0.1 changed it in one
 commit, which is about `ORDER BY` inside a DISTINCT aggregate and leaves the
-shape of the plan alone. 2.0.1 was not run.
+shape of the plan alone. The official 2.0.1 shell was run on 2026-12-07 with
+plain SQL. It passes with 301 DISTINCT aggregates and ends with `0xC00000FD` at
+351. The extension was not built against 2.0.1.
 
 ## What does not work
 
