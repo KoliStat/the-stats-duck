@@ -161,3 +161,10 @@ that has been written down than to re-derive it.
   `ignore_errors := true` for the complete rows before it. How a stricter reader
   was checked on 728 public files and 3,723 cut ones, what cannot be noticed, and
   how to damage a file in SQL for a test.
+
+- [`2026-12-readstat-update.md`](2026-12-readstat-update.md) — ReadStat moved by 114
+  commits (#111). All SQL tests passed, and 15 public SAS files had lost their
+  dates, because the new version reports a format with its width. Behind it was an
+  older fault: the date system was guessed from the format, so `DATETIME20.` in an
+  XPT file was 377 years off. Also: deleted rows, several datasets in an XPT file,
+  what changed on 739 public files, and the steps for the next update.
