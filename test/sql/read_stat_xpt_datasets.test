@@ -1,0 +1,135 @@
+# name: test/sql/read_stat_xpt_datasets.test
+# description: read_stat — an XPT file that holds several datasets
+# group: [stats_duck]
+
+require stats_duck
+
+# An XPT file can hold several datasets, one after the other. read_stat reads
+# the first one. It used to go on after its last row and return rows made of the
+# bytes of the next dataset (#111).
+#
+# COPY writes files with one dataset. A file with two is the first file followed
+# by the second one without its library header, which is the first 240 bytes.
+
+# Version 5 and version 8 have different headers. The rows of `one` are 13 bytes
+# long, so blanks follow the last one up to the next 80-byte record.
+foreach version 5 8
+
+statement ok
+COPY (SELECT i::DOUBLE AS id, 'first' AS name FROM range(10) t(i)) TO '__TEST_DIR__/one.xpt' (VERSION ${version})
+
+statement ok
+COPY (SELECT (i + 100)::DOUBLE AS id, 'second' AS name, 5::DOUBLE AS extra FROM range(7) t(i))
+TO '__TEST_DIR__/two.xpt' (VERSION ${version})
+
+statement ok
+COPY (SELECT a.content || array_slice(b.content, 241, b.size) AS bytes
+      FROM read_blob('__TEST_DIR__/one.xpt') a, read_blob('__TEST_DIR__/two.xpt') b)
+TO '__TEST_DIR__/both.xpt' (FORMAT blob)
+
+query IRRI
+SELECT count(*), min(id), max(id), count(*) FILTER (WHERE name = 'first') FROM read_stat('__TEST_DIR__/both.xpt')
+----
+10	0.0	9.0	10
+
+# The order of the files decides which dataset is the first.
+statement ok
+COPY (SELECT b.content || array_slice(a.content, 241, a.size) || array_slice(b.content, 241, b.size) AS bytes
+      FROM read_blob('__TEST_DIR__/one.xpt') a, read_blob('__TEST_DIR__/two.xpt') b)
+TO '__TEST_DIR__/three.xpt' (FORMAT blob)
+
+query IRRR
+SELECT count(*), min(id), max(id), sum(extra) FROM read_stat('__TEST_DIR__/three.xpt')
+----
+7	100.0	106.0	35.0
+
+query T
+SELECT string_agg(lower(column_name), ',') FROM read_stat_metadata('__TEST_DIR__/three.xpt')
+----
+id,name,extra
+
+# A first dataset without rows.
+statement ok
+COPY (SELECT 1::DOUBLE AS id, 'x' AS name LIMIT 0) TO '__TEST_DIR__/empty.xpt' (VERSION ${version})
+
+statement ok
+COPY (SELECT e.content || array_slice(b.content, 241, b.size) AS bytes
+      FROM read_blob('__TEST_DIR__/empty.xpt') e, read_blob('__TEST_DIR__/two.xpt') b)
+TO '__TEST_DIR__/empty_first.xpt' (FORMAT blob)
+
+query I
+SELECT count(*) FROM read_stat('__TEST_DIR__/empty_first.xpt')
+----
+0
+
+endloop
+
+# Rows of 8 bytes: ten of them fill a record exactly, and the next dataset
+# follows the last row without blanks.
+statement ok
+COPY (SELECT i::DOUBLE AS id FROM range(20) t(i)) TO '__TEST_DIR__/full_record.xpt'
+
+statement ok
+COPY (SELECT a.content || array_slice(b.content, 241, b.size) AS bytes
+      FROM read_blob('__TEST_DIR__/full_record.xpt') a, read_blob('__TEST_DIR__/full_record.xpt') b)
+TO '__TEST_DIR__/no_blanks.xpt' (FORMAT blob)
+
+query IR
+SELECT count(*), sum(id) FROM read_stat('__TEST_DIR__/no_blanks.xpt')
+----
+20	190.0
+
+# Rows of 208 bytes: the next dataset starts inside a row that ReadStat asks for.
+# 5,000 rows are more than one chunk.
+statement ok
+COPY (SELECT i::DOUBLE AS id, repeat('y', 200) AS wide FROM range(5000) t(i)) TO '__TEST_DIR__/wide.xpt'
+
+statement ok
+COPY (SELECT a.content || array_slice(b.content, 241, b.size) AS bytes
+      FROM read_blob('__TEST_DIR__/wide.xpt') a, read_blob('__TEST_DIR__/wide.xpt') b)
+TO '__TEST_DIR__/wide_twice.xpt' (FORMAT blob)
+
+query IRI
+SELECT count(*), sum(id), count(*) FILTER (WHERE wide = repeat('y', 200)) FROM read_stat('__TEST_DIR__/wide_twice.xpt')
+----
+5000	12497500.0	5000
+
+# Text that looks like a header does not end the table. These rows are 80 bytes
+# long, so every one of them starts a record. The first two texts are the first
+# two header records of a dataset. A real one goes on with "SAS     ".
+statement ok
+CREATE TABLE header_text AS
+SELECT i, CASE i % 4 WHEN 1 THEN 'HEADER RECORD*******MEMBER  HEADER RECORD!!!!!!!000000000000000001600000000140'
+                     WHEN 2 THEN 'HEADER RECORD*******DSCRPTR HEADER RECORD!!!!!!!000000000000000000000000000000'
+                     ELSE 'plain text' END AS t
+FROM range(100) r(i)
+
+statement ok
+COPY (SELECT rpad(t, 79, ' ') || '.' AS t FROM header_text ORDER BY i) TO '__TEST_DIR__/header_text.xpt'
+
+query II
+SELECT count(*), count(*) FILTER (WHERE t LIKE 'HEADER RECORD%') FROM read_stat('__TEST_DIR__/header_text.xpt')
+----
+100	50
+
+# The second dataset is cut short. The first one is complete, and it is read.
+statement ok
+COPY (SELECT array_slice(content, 1, size - 100) AS bytes FROM read_blob('__TEST_DIR__/wide_twice.xpt'))
+TO '__TEST_DIR__/second_cut.xpt' (FORMAT blob)
+
+query I
+SELECT count(*) FROM read_stat('__TEST_DIR__/second_cut.xpt')
+----
+5000
+
+# The first dataset is cut short at the end of a record, and the second one
+# follows. The row that was cut is noticed.
+statement ok
+COPY (SELECT array_slice(a.content, 1, (a.size // 80 - 10) * 80) || array_slice(b.content, 241, b.size) AS bytes
+      FROM read_blob('__TEST_DIR__/wide.xpt') a, read_blob('__TEST_DIR__/wide.xpt') b)
+TO '__TEST_DIR__/first_cut.xpt' (FORMAT blob)
+
+statement error
+SELECT count(*) FROM read_stat('__TEST_DIR__/first_cut.xpt')
+----
+the file is cut short

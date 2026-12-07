@@ -69,6 +69,12 @@ struct DuckDBIOContext {
 	FileSystem *fs;
 	unique_ptr<FileHandle> handle;
 	idx_t file_size = 0;
+	//! Where the next read starts.
+	idx_t position = 0;
+	//! The file is an XPT file, see EndAtNextDataset.
+	bool is_xpt = false;
+	//! Where the second dataset of an XPT file starts, 0 if none was met.
+	idx_t next_dataset = 0;
 	//! The first exception of a read or a seek, raised by ParseAndFree.
 	std::exception_ptr exception;
 	//! The last read got fewer bytes than it asked for, and not only blanks.
@@ -86,6 +92,7 @@ static int DuckDBOpenHandler(const char *path, void *io_ctx_p) {
 	try {
 		io_ctx.handle = io_ctx.fs->OpenFile(path, FileFlags::FILE_FLAGS_READ);
 		io_ctx.file_size = static_cast<idx_t>(io_ctx.handle->GetFileSize());
+		io_ctx.position = 0;
 		return 0; // fake non-negative fd; ReadStat only checks for < 0
 	} catch (...) {
 		return -1;
@@ -109,7 +116,7 @@ static readstat_off_t DuckDBSeekHandler(readstat_off_t offset, readstat_io_flags
 		new_pos = offset;
 		break;
 	case READSTAT_SEEK_CUR:
-		new_pos = static_cast<int64_t>(io_ctx.handle->SeekPosition()) + offset;
+		new_pos = static_cast<int64_t>(io_ctx.position) + offset;
 		break;
 	case READSTAT_SEEK_END:
 		new_pos = static_cast<int64_t>(io_ctx.file_size) + offset;
@@ -126,6 +133,7 @@ static readstat_off_t DuckDBSeekHandler(readstat_off_t offset, readstat_io_flags
 		io_ctx.KeepException();
 		return -1;
 	}
+	io_ctx.position = static_cast<idx_t>(new_pos);
 	return static_cast<readstat_off_t>(new_pos);
 }
 
@@ -138,13 +146,67 @@ static bool HasNonBlank(const char *data, idx_t len) {
 	return false;
 }
 
+//! An XPT file consists of 80-byte records.
+static constexpr idx_t XPT_RECORD = 80;
+
+//! Whether a dataset of an XPT file starts at this position. Its first three records
+//! have a fixed text. One of them alone could be the text of a cell.
+static bool IsXptDataset(DuckDBIOContext &io_ctx, idx_t at) {
+	char records[3 * XPT_RECORD];
+	if (at + sizeof(records) > io_ctx.file_size) {
+		return false;
+	}
+	io_ctx.handle->Read(records, sizeof(records), at);
+	const string first(records, 48);
+	const string second(records + XPT_RECORD, 48);
+	const string third(records + 2 * XPT_RECORD, 8);
+	const bool version_5 = first == "HEADER RECORD*******MEMBER  HEADER RECORD!!!!!!!" &&
+	                       second == "HEADER RECORD*******DSCRPTR HEADER RECORD!!!!!!!";
+	const bool version_8 = first == "HEADER RECORD*******MEMBV8  HEADER RECORD!!!!!!!" &&
+	                       second == "HEADER RECORD*******DSCPTV8 HEADER RECORD!!!!!!!";
+	return (version_5 || version_8) && third == "SAS     ";
+}
+
+//! An XPT file can hold several datasets, one after the other. ReadStat does not stop
+//! after the rows of the first one: it returns the bytes of the next one as rows
+//! (WizardMac/ReadStat#412). So a read ends where the second dataset starts. Returns
+//! how many of the bytes in buf come before it.
+static idx_t EndAtNextDataset(DuckDBIOContext &io_ctx, const char *buf, idx_t bytes) {
+	static const string start = "HEADER RECORD*******MEMB";
+	// The first dataset follows the library header, which is three records long.
+	static constexpr idx_t FIRST_DATASET = 3 * XPT_RECORD;
+	const idx_t begin = io_ctx.position;
+	const idx_t end = begin + bytes;
+	for (idx_t at = (begin + XPT_RECORD - 1) / XPT_RECORD * XPT_RECORD; at < end; at += XPT_RECORD) {
+		// buf may hold only the first bytes of the header, so compare what is there.
+		const auto len = MinValue<idx_t>(end - at, start.size());
+		if (at <= FIRST_DATASET || start.compare(0, len, buf + (at - begin), len) != 0) {
+			continue;
+		}
+		const bool found = IsXptDataset(io_ctx, at);
+		io_ctx.handle->Seek(end); // the look ahead may have moved the file pointer
+		if (found) {
+			io_ctx.next_dataset = at;
+			return at - begin;
+		}
+	}
+	return bytes;
+}
+
 static ssize_t DuckDBReadHandler(void *buf, size_t nbyte, void *io_ctx_p) {
 	auto &io_ctx = *static_cast<DuckDBIOContext *>(io_ctx_p);
 	if (!io_ctx.handle) {
 		return -1;
 	}
+	if (io_ctx.next_dataset != 0 && io_ctx.position >= io_ctx.next_dataset) {
+		return 0;
+	}
 	try {
-		const auto bytes = static_cast<idx_t>(io_ctx.handle->Read(buf, nbyte));
+		auto bytes = static_cast<idx_t>(io_ctx.handle->Read(buf, nbyte));
+		if (io_ctx.is_xpt) {
+			bytes = EndAtNextDataset(io_ctx, static_cast<const char *>(buf), bytes);
+		}
+		io_ctx.position += bytes;
 		io_ctx.ends_in_data = bytes < nbyte && HasNonBlank(static_cast<const char *>(buf), bytes);
 		return static_cast<ssize_t>(bytes);
 	} catch (...) {
@@ -167,6 +229,7 @@ static void InstallDuckDBIO(readstat_parser_t *parser, DuckDBIOContext &io_ctx) 
 //! bytes of the page before (#107).
 static readstat_error_t ParseAndFree(readstat_parser_t *parser, DuckDBIOContext &io_ctx, const string &path,
                                      const string &format, void *ctx) {
+	io_ctx.is_xpt = format == "xpt";
 	auto error = ParseWithFormat(parser, path, format, ctx);
 	readstat_set_io_ctx(parser, nullptr); // detach the caller's context before the free
 	readstat_parser_free(parser);
@@ -204,9 +267,11 @@ static string ParseErrorText(readstat_error_t error, const string &message) {
 //! a row. An XPT file consists of 80-byte records, and blanks fill the last one.
 //! So a complete file has only blanks after its last row, and its size is a
 //! multiple of 80. A cut at the end of a row and of a record is not noticed: the
-//! result is a valid shorter file.
+//! result is a valid shorter file. When the reader met a second dataset, only the
+//! first one is checked.
 static bool XptIsCutShort(const DuckDBIOContext &io_ctx) {
-	return io_ctx.file_size % 80 != 0 || io_ctx.ends_in_data;
+	const idx_t end = io_ctx.next_dataset != 0 ? io_ctx.next_dataset : io_ctx.file_size;
+	return end % XPT_RECORD != 0 || io_ctx.ends_in_data;
 }
 
 // ─── Bind data ──────────────────────────────────────────────────────────────────
