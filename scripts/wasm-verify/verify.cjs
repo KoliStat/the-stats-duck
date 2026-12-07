@@ -102,18 +102,41 @@ async function q(conn, sql, label, ms = 30000) {
     ['lin_hyp', `SELECT lin_hyp([[0, 1, -1]], [10.0, 2.0, -1.0], [4.3,-0.14,-0.52, -0.14,0.017,0.0023, -0.52,0.0023,0.101], 7.46, 9.0)::VARCHAR AS h`],
     ['adjust_p-BY', `SELECT adjust_p([0.01, 0.04, 0.20], 'BY') AS a`],
     ['lm_summary-tablefn', `SELECT count(*) AS n FROM lm_summary('penguins', y := 'body_mass_g', x := ['bill_length_mm'])`],
+    // read_stat: a third element is the error that the query must raise. The last
+    // probe raises it inside a ReadStat callback. It is carried out of there in a
+    // std::exception_ptr, whose functions come from duckdb-wasm's main module.
+    ['read_stat', `SELECT count(*) AS n FROM read_stat('sample.xpt')`],
+    ['read_stat-cut-file', `SELECT count(*) AS n FROM read_stat('cut.xpt')`, /the file is cut short/],
+    ['read_stat-ignore_errors', `SELECT count(*) AS n FROM read_stat('cut.xpt', ignore_errors := true)`],
+    ['read_stat-prepared', `EXECUTE changing`],
+    ['read_stat-error-in-callback', `EXECUTE changing`, /the columns of the file changed/],
   ];
+  const fixture = (name) => new Uint8Array(fs.readFileSync(path.join(ROOT, 'test', 'data', name)));
+  const xpt = fixture('sample.xpt');
+  await db.registerFileBuffer('sample.xpt', xpt.slice());
+  await db.registerFileBuffer('cut.xpt', xpt.slice(0, xpt.length - 130));
+  await db.registerFileBuffer('changing.sav', fixture('sample.sav'));
+  await q(conn, `PREPARE changing AS SELECT count(*) AS n FROM read_stat('changing.sav')`, 'prepare');
   const results = [];
-  for (const [name, sql] of probes) {
+  for (const [name, sql, wantError] of probes) {
+    let ok, detail;
+    if (name === 'read_stat-error-in-callback') {
+      // The same file name, but the variable mynum is called mynux now.
+      const renamed = fixture('sample.sav');
+      renamed[Buffer.from(renamed.buffer).indexOf('=mynum') + 5] = 'x'.charCodeAt(0);
+      await db.dropFile('changing.sav');
+      await db.registerFileBuffer('changing.sav', renamed);
+    }
     try {
       const r = rows(await withTimeout(conn.query(sql), 20000, name));
-      console.log(`  [PASS] ${name} -> ${JSON.stringify(r[0]).slice(0, 80)}`);
-      results.push([name, 'PASS']);
+      ok = !wantError;
+      detail = `${wantError ? 'no error: ' : ''}${JSON.stringify(r[0] ?? null).slice(0, 80)}`;
     } catch (e) {
-      const msg = (e && e.message ? e.message : String(e)).split('\n')[0];
-      console.log(`  [FAIL] ${name} -> ${msg}`);
-      results.push([name, 'FAIL: ' + msg]);
+      detail = (e && e.message ? e.message : String(e)).split('\n')[0];
+      ok = Boolean(wantError) && wantError.test(detail);
     }
+    console.log(`  [${ok ? 'PASS' : 'FAIL'}] ${name} -> ${detail}`);
+    results.push([name, ok ? 'PASS' : 'FAIL: ' + detail]);
   }
   console.log('\n[summary] ' + results.map((r) => `${r[0]}=${r[1].startsWith('PASS') ? 'PASS' : 'FAIL'}`).join('  '));
 

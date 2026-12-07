@@ -15,6 +15,8 @@
 #include "duckdb/parser/expression/function_expression.hpp"
 #include "duckdb/parser/tableref/table_function_ref.hpp"
 
+#include <exception>
+
 extern "C" {
 #include "readstat.h"
 }
@@ -66,7 +68,17 @@ static readstat_error_t ParseWithFormat(readstat_parser_t *parser, const string 
 struct DuckDBIOContext {
 	FileSystem *fs;
 	unique_ptr<FileHandle> handle;
-	idx_t file_size;
+	idx_t file_size = 0;
+	//! The first exception of a read or a seek, raised by ParseAndFree.
+	std::exception_ptr exception;
+	//! The last read got fewer bytes than it asked for, and not only blanks.
+	bool ends_in_data = false;
+
+	void KeepException() {
+		if (!exception) {
+			exception = std::current_exception();
+		}
+	}
 };
 
 static int DuckDBOpenHandler(const char *path, void *io_ctx_p) {
@@ -111,9 +123,19 @@ static readstat_off_t DuckDBSeekHandler(readstat_off_t offset, readstat_io_flags
 	try {
 		io_ctx.handle->Seek(static_cast<idx_t>(new_pos));
 	} catch (...) {
+		io_ctx.KeepException();
 		return -1;
 	}
 	return static_cast<readstat_off_t>(new_pos);
+}
+
+static bool HasNonBlank(const char *data, idx_t len) {
+	for (idx_t i = 0; i < len; i++) {
+		if (data[i] != ' ') {
+			return true;
+		}
+	}
+	return false;
 }
 
 static ssize_t DuckDBReadHandler(void *buf, size_t nbyte, void *io_ctx_p) {
@@ -122,8 +144,11 @@ static ssize_t DuckDBReadHandler(void *buf, size_t nbyte, void *io_ctx_p) {
 		return -1;
 	}
 	try {
-		return static_cast<ssize_t>(io_ctx.handle->Read(buf, nbyte));
+		const auto bytes = static_cast<idx_t>(io_ctx.handle->Read(buf, nbyte));
+		io_ctx.ends_in_data = bytes < nbyte && HasNonBlank(static_cast<const char *>(buf), bytes);
+		return static_cast<ssize_t>(bytes);
 	} catch (...) {
+		io_ctx.KeepException();
 		return -1;
 	}
 }
@@ -134,6 +159,54 @@ static void InstallDuckDBIO(readstat_parser_t *parser, DuckDBIOContext &io_ctx) 
 	readstat_set_seek_handler(parser, DuckDBSeekHandler);
 	readstat_set_read_handler(parser, DuckDBReadHandler);
 	readstat_set_io_ctx(parser, &io_ctx);
+}
+
+//! Parses the file and frees the parser. An exception of a read or a seek is
+//! raised here, because ReadStat cannot be trusted to notice the -1: the
+//! SAS7BDAT reader compares it with an unsigned length and goes on with the
+//! bytes of the page before (#107).
+static readstat_error_t ParseAndFree(readstat_parser_t *parser, DuckDBIOContext &io_ctx, const string &path,
+                                     const string &format, void *ctx) {
+	auto error = ParseWithFormat(parser, path, format, ctx);
+	readstat_set_io_ctx(parser, nullptr); // detach the caller's context before the free
+	readstat_parser_free(parser);
+	if (io_ctx.exception) {
+		std::rethrow_exception(io_ctx.exception);
+	}
+	return error;
+}
+
+// ─── Errors ─────────────────────────────────────────────────────────────────────
+
+//! ReadStat can report one error twice. The SAS7BDAT reader names the row and the
+//! column of a bad string first, and then the page it is on.
+static void KeepFirstMessage(string &kept, const char *message) {
+	if (kept.empty() && message) {
+		kept = message;
+	}
+}
+
+//! The text for a failed parse. ReadStat's own message names the row and the
+//! column, or the number of rows, so it is used when there is one. After a failed
+//! open, read or seek it ends with strerror(errno) instead, and the handlers
+//! above do not set errno.
+static string ParseErrorText(readstat_error_t error, const string &message) {
+	const bool io_error =
+	    error == READSTAT_ERROR_OPEN || error == READSTAT_ERROR_READ || error == READSTAT_ERROR_SEEK;
+	if (message.empty() || io_error) {
+		return readstat_error_message(error);
+	}
+	// The SAS7BDAT reader quotes the bytes of a string that it cannot convert.
+	return SanitizeUtf8(message.c_str(), message.size());
+}
+
+//! An XPT header holds no row count, and ReadStat accepts a file that ends inside
+//! a row. An XPT file consists of 80-byte records, and blanks fill the last one.
+//! So a complete file has only blanks after its last row, and its size is a
+//! multiple of 80. A cut at the end of a row and of a record is not noticed: the
+//! result is a valid shorter file.
+static bool XptIsCutShort(const DuckDBIOContext &io_ctx) {
+	return io_ctx.file_size % 80 != 0 || io_ctx.ends_in_data;
 }
 
 // ─── Bind data ──────────────────────────────────────────────────────────────────
@@ -147,6 +220,8 @@ struct ReadStatBindData : public FunctionData {
 	vector<string> column_names;
 	vector<LogicalType> column_types;
 	vector<string> column_formats;
+	//! Keep the complete rows before a parse error instead of raising it.
+	bool ignore_errors = false;
 	string error_message;
 
 	unique_ptr<FunctionData> Copy() const override {
@@ -154,6 +229,7 @@ struct ReadStatBindData : public FunctionData {
 		copy->path = path;
 		copy->format = format;
 		copy->encoding = encoding;
+		copy->ignore_errors = ignore_errors;
 		copy->row_count = row_count;
 		copy->column_names = column_names;
 		copy->column_types = column_types;
@@ -163,7 +239,8 @@ struct ReadStatBindData : public FunctionData {
 
 	bool Equals(const FunctionData &other_p) const override {
 		auto &other = other_p.Cast<ReadStatBindData>();
-		return path == other.path && format == other.format;
+		return path == other.path && format == other.format && encoding == other.encoding &&
+		       ignore_errors == other.ignore_errors;
 	}
 };
 
@@ -192,8 +269,7 @@ static int BindVariableHandler(int index, readstat_variable_t *variable, const c
 }
 
 static void BindErrorHandler(const char *error_message, void *ctx) {
-	auto &bind_data = *static_cast<ReadStatBindData *>(ctx);
-	bind_data.error_message = error_message ? error_message : "Unknown ReadStat error";
+	KeepFirstMessage(static_cast<ReadStatBindData *>(ctx)->error_message, error_message);
 }
 
 // The full schema is known from the header (every variable handler fires before
@@ -220,6 +296,8 @@ static unique_ptr<FunctionData> ReadStatBind(ClientContext &context, TableFuncti
 			bind_data->format = StringUtil::Lower(kv.second.GetValue<string>());
 		} else if (kv.first == "encoding") {
 			bind_data->encoding = kv.second.GetValue<string>();
+		} else if (kv.first == "ignore_errors") {
+			bind_data->ignore_errors = kv.second.GetValue<bool>();
 		}
 	}
 
@@ -247,15 +325,12 @@ static unique_ptr<FunctionData> ReadStatBind(ClientContext &context, TableFuncti
 		readstat_set_file_character_encoding(parser, bind_data->encoding.c_str());
 	}
 
-	auto error = ParseWithFormat(parser, bind_data->path, bind_data->format, bind_data.get());
-	readstat_set_io_ctx(parser, nullptr); // detach stack ctx before free
-	readstat_parser_free(parser);
+	auto error = ParseAndFree(parser, io_ctx, bind_data->path, bind_data->format, bind_data.get());
 
 	// READSTAT_ERROR_USER_ABORT is expected: it's how BindAbortValueHandler stops
 	// after the header. An empty file finishes with READSTAT_OK (no value seen).
 	if (error != READSTAT_OK && error != READSTAT_ERROR_USER_ABORT) {
-		string msg = bind_data->error_message.empty() ? readstat_error_message(error) : bind_data->error_message;
-		throw IOException("Failed to read '%s': %s", bind_data->path, msg);
+		throw IOException("Failed to read '%s': %s", bind_data->path, ParseErrorText(error, bind_data->error_message));
 	}
 
 	// Set result schema
@@ -284,33 +359,74 @@ struct ReadStatGlobalState : public GlobalTableFunctionState {
 
 // ─── Load-phase ReadStat callbacks ───────────────────────────────────────────────
 // ReadStat hands values in row-major order (every variable of row r, then row
-// r+1), with obs_index = absolute row index. We stage rows into a DataChunk and
-// append it to the buffer whenever it fills.
+// r+1). We stage rows into a DataChunk and append it to the buffer whenever it
+// fills. A row counts once its last cell is written. When the parse stops inside
+// a row, that row is dropped: its other cells hold whatever the chunk held before.
 
 struct ReadStatLoadContext {
 	const ReadStatBindData *bind_data;
 	ColumnDataCollection *buffer;
 	ColumnDataAppendState *append_state;
 	DataChunk *staging;
-	idx_t flushed = 0; // rows already appended to the buffer
-	idx_t staged = 0;  // rows currently held in the staging chunk
+	idx_t columns = 0; // columns that the load parse has announced
+	idx_t flushed = 0; // complete rows already appended to the buffer
+	idx_t staged = 0;  // complete rows held in the staging chunk
+	idx_t cells = 0;   // cells written into the row after the staged ones
 	string error_message;
+	//! The exception that stopped the parse, see RunInCallback.
+	std::exception_ptr exception;
 };
 
-static int LoadValueHandler(int obs_index, readstat_variable_t *variable, readstat_value_t value, void *ctx) {
-	auto &lc = *static_cast<ReadStatLoadContext *>(ctx);
-	auto oi = static_cast<idx_t>(obs_index);
-
-	// Crossing a vector boundary means the staging chunk is full: append and reset.
-	while (oi - lc.flushed >= STANDARD_VECTOR_SIZE) {
-		compat::SetCardinality(*lc.staging, STANDARD_VECTOR_SIZE);
-		lc.buffer->Append(*lc.append_state, *lc.staging);
-		lc.staging->Reset();
-		lc.flushed += STANDARD_VECTOR_SIZE;
-		lc.staged = 0;
+//! Runs fn inside a ReadStat callback. An exception must not pass through
+//! ReadStat's C frames, so it is kept and the parse is stopped.
+template <class FN>
+static int RunInCallback(ReadStatLoadContext &lc, FN fn) {
+	try {
+		fn();
+		return READSTAT_HANDLER_OK;
+	} catch (...) {
+		lc.exception = std::current_exception();
+		return READSTAT_HANDLER_ABORT;
 	}
-	idx_t row = oi - lc.flushed;
-	int col = readstat_variable_get_index(variable);
+}
+
+//! Appends the complete rows of the staging chunk to the buffer.
+static void FlushStaging(ReadStatLoadContext &lc) {
+	if (lc.staged == 0) {
+		return;
+	}
+	compat::SetCardinality(*lc.staging, lc.staged);
+	lc.buffer->Append(*lc.append_state, *lc.staging);
+	lc.staging->Reset();
+	lc.flushed += lc.staged;
+	lc.staged = 0;
+}
+
+static void ThrowColumnsChanged(const ReadStatBindData &bind_data) {
+	throw IOException("Failed to read '%s': the columns of the file changed after the query was prepared",
+	                  bind_data.path);
+}
+
+//! A prepared query keeps its bind data, and the file can change before the query
+//! runs. Every column has to be the one that the bind parse saw at this position.
+static void CheckColumn(ReadStatLoadContext &lc, readstat_variable_t *variable) {
+	auto &bind_data = *lc.bind_data;
+	const char *name = readstat_variable_get_name(variable);
+	const char *format = readstat_variable_get_format(variable);
+	const idx_t col = lc.columns++;
+	if (col >= bind_data.column_names.size() || bind_data.column_names[col] != (name ? name : "") ||
+	    bind_data.column_formats[col] != (format ? format : "") ||
+	    bind_data.column_types[col] != MapReadStatType(readstat_variable_get_type(variable), format)) {
+		ThrowColumnsChanged(bind_data);
+	}
+}
+
+static void LoadValue(ReadStatLoadContext &lc, readstat_variable_t *variable, readstat_value_t value) {
+	if (lc.columns != lc.bind_data->column_types.size()) {
+		ThrowColumnsChanged(*lc.bind_data);
+	}
+	const idx_t row = lc.staged;
+	const int col = readstat_variable_get_index(variable);
 	auto &vec = lc.staging->data[col];
 
 	if (readstat_value_is_system_missing(value) || readstat_value_is_tagged_missing(value) ||
@@ -320,23 +436,31 @@ static int LoadValueHandler(int obs_index, readstat_variable_t *variable, readst
 		WriteReadStatValue(value, variable, lc.bind_data->column_types[col],
 		                   lc.bind_data->column_formats[col], vec, row);
 	}
-	if (row + 1 > lc.staged) {
-		lc.staged = row + 1;
+	if (++lc.cells < lc.columns) {
+		return;
 	}
-	return READSTAT_HANDLER_OK;
+	lc.cells = 0;
+	if (++lc.staged == STANDARD_VECTOR_SIZE) {
+		FlushStaging(lc);
+	}
+}
+
+static int LoadValueHandler(int, readstat_variable_t *variable, readstat_value_t value, void *ctx) {
+	auto &lc = *static_cast<ReadStatLoadContext *>(ctx);
+	return RunInCallback(lc, [&]() { LoadValue(lc, variable, value); });
 }
 
 static int LoadNoopMetadataHandler(readstat_metadata_t *, void *) {
 	return READSTAT_HANDLER_OK;
 }
 
-static int LoadNoopVariableHandler(int, readstat_variable_t *, const char *, void *) {
-	return READSTAT_HANDLER_OK;
+static int LoadVariableHandler(int, readstat_variable_t *variable, const char *, void *ctx) {
+	auto &lc = *static_cast<ReadStatLoadContext *>(ctx);
+	return RunInCallback(lc, [&]() { CheckColumn(lc, variable); });
 }
 
 static void LoadErrorHandler(const char *error_message, void *ctx) {
-	auto &lc = *static_cast<ReadStatLoadContext *>(ctx);
-	lc.error_message = error_message ? error_message : "Unknown ReadStat error";
+	KeepFirstMessage(static_cast<ReadStatLoadContext *>(ctx)->error_message, error_message);
 }
 
 // ─── InitGlobal: parse the whole file into the buffer ────────────────────────────
@@ -360,7 +484,7 @@ static unique_ptr<GlobalTableFunctionState> ReadStatInitGlobal(ClientContext &co
 
 	readstat_parser_t *parser = readstat_parser_init();
 	readstat_set_metadata_handler(parser, LoadNoopMetadataHandler);
-	readstat_set_variable_handler(parser, LoadNoopVariableHandler);
+	readstat_set_variable_handler(parser, LoadVariableHandler);
 	readstat_set_value_handler(parser, LoadValueHandler);
 	readstat_set_error_handler(parser, LoadErrorHandler);
 
@@ -372,23 +496,37 @@ static unique_ptr<GlobalTableFunctionState> ReadStatInitGlobal(ClientContext &co
 		readstat_set_file_character_encoding(parser, bind_data.encoding.c_str());
 	}
 
-	auto error = ParseWithFormat(parser, bind_data.path, bind_data.format, &lc);
-	readstat_set_io_ctx(parser, nullptr); // detach stack ctx before free
-	readstat_parser_free(parser);
+	// An exception is not a parse error (out of memory, a lost connection, a file
+	// that changed), so ignore_errors does not apply to it.
+	auto error = ParseAndFree(parser, io_ctx, bind_data.path, bind_data.format, &lc);
+	if (lc.exception) {
+		std::rethrow_exception(lc.exception);
+	}
 
 	// Append the final partial chunk.
-	if (lc.staged > 0) {
-		compat::SetCardinality(staging, lc.staged);
-		state->buffer->Append(append_state, staging);
-	}
+	FlushStaging(lc);
 
-	// Tolerate a late error once rows have been read (matches the previous reader,
-	// which kept whatever rows it had already produced); fail hard otherwise.
-	if (error != READSTAT_OK && lc.flushed + lc.staged == 0) {
-		string msg = lc.error_message.empty() ? readstat_error_message(error) : lc.error_message;
-		throw IOException("Failed to read '%s': %s", bind_data.path, msg);
+	string problem;
+	if (error != READSTAT_OK) {
+		problem = ParseErrorText(error, lc.error_message);
+	} else if (bind_data.format == "xpt" && XptIsCutShort(io_ctx)) {
+		problem = "the file is cut short";
 	}
-
+	if (problem.empty()) {
+		return std::move(state);
+	}
+	if (lc.flushed == 0) {
+		throw IOException("Failed to read '%s': %s", bind_data.path, problem);
+	}
+	if (!bind_data.ignore_errors) {
+		string rows = to_string(lc.flushed);
+		if (bind_data.row_count >= 0) {
+			rows += " of " + to_string(bind_data.row_count);
+		}
+		throw IOException(
+		    "Failed to read '%s' after %s rows: %s. Set ignore_errors := true to keep the rows before the error.",
+		    bind_data.path, rows, problem);
+	}
 	return std::move(state);
 }
 
@@ -496,8 +634,7 @@ static int MetadataVariableHandler(int index, readstat_variable_t *variable, con
 }
 
 static void MetadataErrorHandler(const char *error_message, void *ctx) {
-	auto &bind_data = *static_cast<ReadStatMetadataBindData *>(ctx);
-	bind_data.error_message = error_message ? error_message : "Unknown ReadStat error";
+	KeepFirstMessage(static_cast<ReadStatMetadataBindData *>(ctx)->error_message, error_message);
 }
 
 static unique_ptr<FunctionData> ReadStatMetadataBind(ClientContext &context, TableFunctionBindInput &input,
@@ -537,13 +674,11 @@ static unique_ptr<FunctionData> ReadStatMetadataBind(ClientContext &context, Tab
 		readstat_set_file_character_encoding(parser, bind_data->encoding.c_str());
 	}
 
-	auto error = ParseWithFormat(parser, bind_data->path, bind_data->format_name, bind_data.get());
-	readstat_set_io_ctx(parser, nullptr);
-	readstat_parser_free(parser);
+	auto error = ParseAndFree(parser, io_ctx, bind_data->path, bind_data->format_name, bind_data.get());
 
 	if (error != READSTAT_OK) {
-		string msg = bind_data->error_message.empty() ? readstat_error_message(error) : bind_data->error_message;
-		throw IOException("Failed to read metadata from '%s': %s", bind_data->path, msg);
+		throw IOException("Failed to read metadata from '%s': %s", bind_data->path,
+		                  ParseErrorText(error, bind_data->error_message));
 	}
 
 	names = {"column_name", "type", "format", "label"};
@@ -582,10 +717,13 @@ void RegisterReadStat(ExtensionLoader &loader) {
 	TableFunction func("read_stat", {LogicalType::VARCHAR}, ReadStatExecute, ReadStatBind, ReadStatInitGlobal);
 	compat::AddNamedParameter(func, "format", LogicalType::VARCHAR);
 	compat::AddNamedParameter(func, "encoding", LogicalType::VARCHAR);
+	compat::AddNamedParameter(func, "ignore_errors", LogicalType::BOOLEAN);
 	statsduck::RegisterDocumented(loader, std::move(func),
 	                              "Read SAS (.sas7bdat/.xpt), SPSS (.sav/.por), or Stata (.dta) files as "
-	                              "a table.",
-	                              {"path", "format", "encoding"}, "SELECT * FROM read_stat('data.sav')");
+	                              "a table. A file that cannot be read to its end is an error; with "
+	                              "ignore_errors the complete rows before the error are returned.",
+	                              {"path", "format", "encoding", "ignore_errors"},
+	                              "SELECT * FROM read_stat('data.sav')");
 
 	TableFunction meta("read_stat_metadata", {LogicalType::VARCHAR}, ReadStatMetadataExecute, ReadStatMetadataBind,
 	                   ReadStatMetadataInitGlobal);

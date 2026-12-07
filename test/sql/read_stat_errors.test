@@ -1,0 +1,332 @@
+# name: test/sql/read_stat_errors.test
+# description: read_stat — a file that cannot be read to its end is an error
+# group: [stats_duck]
+
+require stats_duck
+
+# read_stat used to raise a parse error only when no row had been read. After
+# the first row an error ended the table silently, and the row in which the
+# parse stopped was returned with cells that were never written (#107).
+#
+# The files are written with COPY and damaged in SQL: read_blob gives the
+# bytes, and COPY ... (FORMAT blob) writes them back.
+
+# Row 2500 holds a string that is not ASCII. Every other string is ASCII.
+statement ok
+CREATE TABLE src AS
+SELECT i::DOUBLE AS id, 'abc' AS a, CASE WHEN i = 2500 THEN 'café' ELSE 'plain' END AS b,
+       (i * 1.5)::DOUBLE AS c, 'row number ' || lpad(i::VARCHAR, 6, '0') AS d
+FROM range(3000) t(i)
+
+# ─── A string that the given encoding cannot hold ───────────────────────────
+
+foreach ext sav xpt sas7bdat
+
+statement ok
+COPY src TO '__TEST_DIR__/enc.${ext}'
+
+query IRI
+SELECT count(*), max(id), count(DISTINCT d) FROM read_stat('__TEST_DIR__/enc.${ext}')
+----
+3000	2999.0	3000
+
+# The rows before the error are named in the message.
+statement error
+SELECT count(*) FROM read_stat('__TEST_DIR__/enc.${ext}', encoding := 'ASCII')
+----
+after 2500
+
+statement error
+SELECT count(*) FROM read_stat('__TEST_DIR__/enc.${ext}', encoding := 'ASCII', ignore_errors := false)
+----
+ignore_errors := true
+
+# ignore_errors keeps the complete rows before the error, and nothing else.
+query IRRI
+SELECT count(*), max(id), max(c), count(DISTINCT d)
+FROM read_stat('__TEST_DIR__/enc.${ext}', encoding := 'ASCII', ignore_errors := true)
+----
+2500	2499.0	3748.5	2500
+
+# Each of them equals the row that was written.
+query I
+SELECT count(*)
+FROM read_stat('__TEST_DIR__/enc.${ext}', encoding := 'ASCII', ignore_errors := true) r
+JOIN src s ON r.id = s.id AND r.a = s.a AND r.b = s.b AND r.c = s.c AND r.d = s.d
+----
+2500
+
+endloop
+
+# The header of a SAV and of a SAS7BDAT file holds the number of rows. An XPT
+# header does not.
+statement error
+SELECT count(*) FROM read_stat('__TEST_DIR__/enc.sav', encoding := 'ASCII')
+----
+after 2500 of 3000 rows: Unable to convert string to the requested encoding
+
+statement error
+SELECT count(*) FROM read_stat('__TEST_DIR__/enc.sas7bdat', encoding := 'ASCII')
+----
+after 2500 of 3000 rows: ReadStat: Error converting string (row=2501, col=3)
+
+statement error
+SELECT count(*) FROM read_stat('__TEST_DIR__/enc.xpt', encoding := 'ASCII')
+----
+after 2500 rows: Unable to convert string to the requested encoding
+
+# The SAS7BDAT message quotes the bytes of the string. Bytes that are not
+# UTF-8 are replaced in it. E9 is é in Windows-1252.
+statement ok
+COPY (SELECT unhex(replace(hex(content), '636166C3A9', '636166E920')) AS bytes
+      FROM read_blob('__TEST_DIR__/enc.sas7bdat')) TO '__TEST_DIR__/cp1252.sas7bdat' (FORMAT blob)
+
+statement error
+SELECT count(*) FROM read_stat('__TEST_DIR__/cp1252.sas7bdat', encoding := 'ASCII')
+----
+to specified encoding: caf�
+
+# Stata, with a fixture because there is no writer. The string of row 4 becomes
+# a byte that is not ASCII. The other bytes of the pattern are the number -1.4.
+statement ok
+COPY (SELECT unhex(replace(hex(content), '64666666666666F6BF', 'E9666666666666F6BF')) AS bytes
+      FROM read_blob('./test/data/sample.dta')) TO '__TEST_DIR__/bad.dta' (FORMAT blob)
+
+statement error
+SELECT count(*) FROM read_stat('__TEST_DIR__/bad.dta', encoding := 'ASCII')
+----
+after 3 of 5 rows
+
+query T
+SELECT string_agg(mychar, '' ORDER BY mychar)
+FROM read_stat('__TEST_DIR__/bad.dta', encoding := 'ASCII', ignore_errors := true)
+----
+abc
+
+# ─── The error at the edges of a chunk of 2,048 rows ────────────────────────
+
+foreach bad 1 2047 2048 2049 4096
+
+statement ok
+COPY (SELECT i::DOUBLE AS id, CASE WHEN i = ${bad} THEN 'café' ELSE 'plain' END AS b, (i * 1.5)::DOUBLE AS c
+      FROM range(5000) t(i)) TO '__TEST_DIR__/edge.sav'
+
+query III
+SELECT count(*) = ${bad}, max(id) = ${bad} - 1, bool_and(b = 'plain' AND c = id * 1.5)
+FROM read_stat('__TEST_DIR__/edge.sav', encoding := 'ASCII', ignore_errors := true)
+----
+true	true	true
+
+endloop
+
+# No complete row was read: this is an error with ignore_errors too.
+statement ok
+COPY (SELECT i::DOUBLE AS id, CASE WHEN i = 0 THEN 'café' ELSE 'plain' END AS b FROM range(5) t(i))
+TO '__TEST_DIR__/first.sav'
+
+statement error
+SELECT * FROM read_stat('__TEST_DIR__/first.sav', encoding := 'ASCII', ignore_errors := true)
+----
+Failed to read
+
+# ─── A file that is cut short ───────────────────────────────────────────────
+
+statement ok
+CREATE TABLE ascii_src AS SELECT * REPLACE ('plain' AS b) FROM src
+
+foreach ext sav xpt sas7bdat por
+
+statement ok
+COPY ascii_src TO '__TEST_DIR__/full.${ext}'
+
+query I
+SELECT count(*) FROM read_stat('__TEST_DIR__/full.${ext}')
+----
+3000
+
+# 99% of the bytes.
+statement ok
+COPY (SELECT array_slice(content, 1, size * 99 // 100) AS bytes FROM read_blob('__TEST_DIR__/full.${ext}'))
+TO '__TEST_DIR__/cut.${ext}' (FORMAT blob)
+
+statement error
+SELECT count(*) FROM read_stat('__TEST_DIR__/cut.${ext}')
+----
+Failed to read
+
+# The rows that are left are complete, in order, and fewer than 3,000. POR and
+# XPT names are upper case, so the columns are taken by position.
+query III
+SELECT count(*) BETWEEN 2900 AND 2999, count(*) = max(id) + 1, count(*) = count(s.id)
+FROM read_stat('__TEST_DIR__/cut.${ext}', ignore_errors := true) r(id, a, b, c, d)
+LEFT JOIN ascii_src s USING (id, a, b, c, d)
+----
+true	true	true
+
+endloop
+
+# 60% of the bytes. A SAS7BDAT file needs its last pages for the header, so it
+# has no complete row then.
+foreach ext sav xpt por
+
+statement ok
+COPY (SELECT array_slice(content, 1, size * 60 // 100) AS bytes FROM read_blob('__TEST_DIR__/full.${ext}'))
+TO '__TEST_DIR__/cut.${ext}' (FORMAT blob)
+
+statement error
+SELECT count(*) FROM read_stat('__TEST_DIR__/cut.${ext}')
+----
+Set ignore_errors := true
+
+query II
+SELECT count(*) BETWEEN 1700 AND 1900, count(*) = max(id) + 1
+FROM read_stat('__TEST_DIR__/cut.${ext}', ignore_errors := true) r(id, a, b, c, d)
+----
+true	true
+
+endloop
+
+statement ok
+COPY (SELECT array_slice(content, 1, size * 60 // 100) AS bytes FROM read_blob('__TEST_DIR__/full.sas7bdat'))
+TO '__TEST_DIR__/cut.sas7bdat' (FORMAT blob)
+
+# The message used to end with "No such file or directory (errno = 2)".
+statement error
+SELECT count(*) FROM read_stat('__TEST_DIR__/cut.sas7bdat', ignore_errors := true)
+----
+cut.sas7bdat': Unable to read from file
+
+# ─── XPT: no row count in the header ────────────────────────────────────────
+
+# ReadStat accepts an XPT file that ends inside a row. An XPT file consists of
+# 80-byte records, and blanks fill the last one. This cut is at the end of a
+# record and inside a row.
+statement ok
+COPY (SELECT array_slice(content, 1, (size // 80 - 100) * 80) AS bytes FROM read_blob('__TEST_DIR__/full.xpt'))
+TO '__TEST_DIR__/record.xpt' (FORMAT blob)
+
+statement error
+SELECT count(*) FROM read_stat('__TEST_DIR__/record.xpt')
+----
+the file is cut short
+
+# This cut is inside the blanks at the end. All rows are there, and the last
+# record is not complete.
+statement ok
+COPY (SELECT array_slice(content, 1, size - 1) AS bytes FROM read_blob('__TEST_DIR__/full.xpt'))
+TO '__TEST_DIR__/blanks.xpt' (FORMAT blob)
+
+statement error
+SELECT count(*) FROM read_stat('__TEST_DIR__/blanks.xpt')
+----
+the file is cut short
+
+query I
+SELECT count(*) FROM read_stat('__TEST_DIR__/blanks.xpt', ignore_errors := true)
+----
+3000
+
+# An XPT file without rows is complete.
+statement ok
+COPY (SELECT * FROM ascii_src LIMIT 0) TO '__TEST_DIR__/empty.xpt'
+
+query I
+SELECT count(*) FROM read_stat('__TEST_DIR__/empty.xpt')
+----
+0
+
+# A file cut inside its first row has no complete row.
+statement ok
+COPY (SELECT e.content || encode('abcdefgh') AS bytes FROM read_blob('__TEST_DIR__/empty.xpt') e)
+TO '__TEST_DIR__/first_row.xpt' (FORMAT blob)
+
+statement error
+SELECT count(*) FROM read_stat('__TEST_DIR__/first_row.xpt', ignore_errors := true)
+----
+the file is cut short
+
+# ─── The file changes between PREPARE and EXECUTE ───────────────────────────
+
+# A prepared query keeps the columns it was planned with. With a file that had
+# lost a column, the values of that column were read from memory that nobody
+# had written.
+statement ok
+COPY (SELECT i::DOUBLE AS a, 'x' AS b, (i * 2)::DOUBLE AS c FROM range(5000) t(i)) TO '__TEST_DIR__/changing.sav'
+
+statement ok
+PREPARE q AS SELECT count(*), sum(a), sum(c) FROM read_stat('__TEST_DIR__/changing.sav', ignore_errors := true)
+
+query IRR
+EXECUTE q
+----
+5000	12497500.0	24995000.0
+
+# One column less.
+statement ok
+COPY (SELECT i::DOUBLE AS a, 'x' AS b FROM range(5000) t(i)) TO '__TEST_DIR__/changing.sav'
+
+statement error
+EXECUTE q
+----
+the columns of the file changed
+
+# One column less and a single row.
+statement ok
+COPY (SELECT 1::DOUBLE AS a, 'x' AS b) TO '__TEST_DIR__/changing.sav'
+
+statement error
+EXECUTE q
+----
+the columns of the file changed
+
+# One column more.
+statement ok
+COPY (SELECT i::DOUBLE AS a, 'x' AS b, (i * 2)::DOUBLE AS c, 'y' AS d FROM range(5000) t(i))
+TO '__TEST_DIR__/changing.sav'
+
+statement error
+EXECUTE q
+----
+the columns of the file changed
+
+# Two columns in another order.
+statement ok
+COPY (SELECT (i * 2)::DOUBLE AS c, 'x' AS b, i::DOUBLE AS a FROM range(5000) t(i)) TO '__TEST_DIR__/changing.sav'
+
+statement error
+EXECUTE q
+----
+the columns of the file changed
+
+# Another type.
+statement ok
+COPY (SELECT i::VARCHAR AS a, 'x' AS b, (i * 2)::DOUBLE AS c FROM range(5000) t(i)) TO '__TEST_DIR__/changing.sav'
+
+statement error
+EXECUTE q
+----
+the columns of the file changed
+
+# The same columns with other rows are fine.
+statement ok
+COPY (SELECT i::DOUBLE AS a, 'x' AS b, (i * 2)::DOUBLE AS c FROM range(10) t(i)) TO '__TEST_DIR__/changing.sav'
+
+query IRR
+EXECUTE q
+----
+10	45.0	90.0
+
+# ─── Parameters ─────────────────────────────────────────────────────────────
+
+# NULL means "not given", as for the other parameters.
+statement error
+SELECT count(*) FROM read_stat('__TEST_DIR__/enc.sav', encoding := 'ASCII', ignore_errors := NULL)
+----
+after 2500 of 3000 rows
+
+# One file, two calls with different parameters in one query.
+query II
+SELECT (SELECT count(*) FROM read_stat('__TEST_DIR__/enc.sav', encoding := 'ASCII', ignore_errors := true)),
+       (SELECT count(*) FROM read_stat('__TEST_DIR__/enc.sav', ignore_errors := true))
+----
+2500	3000
