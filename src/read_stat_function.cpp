@@ -220,6 +220,8 @@ struct ReadStatBindData : public FunctionData {
 	vector<string> column_names;
 	vector<LogicalType> column_types;
 	vector<string> column_formats;
+	//! The date system of the file, from its format.
+	StatDateSystem date_system = StatDateSystem::SAS;
 	//! Keep the complete rows before a parse error instead of raising it.
 	bool ignore_errors = false;
 	string error_message;
@@ -229,6 +231,7 @@ struct ReadStatBindData : public FunctionData {
 		copy->path = path;
 		copy->format = format;
 		copy->encoding = encoding;
+		copy->date_system = date_system;
 		copy->ignore_errors = ignore_errors;
 		copy->row_count = row_count;
 		copy->column_names = column_names;
@@ -263,7 +266,7 @@ static int BindVariableHandler(int index, readstat_variable_t *variable, const c
 
 	bind_data.column_names.emplace_back(name ? name : "");
 	bind_data.column_formats.emplace_back(format ? format : "");
-	bind_data.column_types.push_back(MapReadStatType(type, format));
+	bind_data.column_types.push_back(MapReadStatType(type, format, bind_data.date_system));
 
 	return READSTAT_HANDLER_OK;
 }
@@ -308,6 +311,7 @@ static unique_ptr<FunctionData> ReadStatBind(ClientContext &context, TableFuncti
 	if (bind_data->format.empty()) {
 		throw InvalidInputException("Cannot detect file format. Specify it with: read_stat('file', format := 'sas7bdat')");
 	}
+	bind_data->date_system = DateSystemOfFile(bind_data->format);
 
 	// Parse the header only: metadata + variables give us the schema, then
 	// BindAbortValueHandler stops the parse before the data section is read.
@@ -416,7 +420,8 @@ static void CheckColumn(ReadStatLoadContext &lc, readstat_variable_t *variable) 
 	const idx_t col = lc.columns++;
 	if (col >= bind_data.column_names.size() || bind_data.column_names[col] != (name ? name : "") ||
 	    bind_data.column_formats[col] != (format ? format : "") ||
-	    bind_data.column_types[col] != MapReadStatType(readstat_variable_get_type(variable), format)) {
+	    bind_data.column_types[col] !=
+	        MapReadStatType(readstat_variable_get_type(variable), format, bind_data.date_system)) {
 		ThrowColumnsChanged(bind_data);
 	}
 }
@@ -433,8 +438,7 @@ static void LoadValue(ReadStatLoadContext &lc, readstat_variable_t *variable, re
 	    readstat_value_is_defined_missing(value, variable)) {
 		FlatVector::SetNull(vec, row, true);
 	} else {
-		WriteReadStatValue(value, variable, lc.bind_data->column_types[col],
-		                   lc.bind_data->column_formats[col], vec, row);
+		WriteReadStatValue(value, variable, lc.bind_data->column_types[col], lc.bind_data->date_system, vec, row);
 	}
 	if (++lc.cells < lc.columns) {
 		return;

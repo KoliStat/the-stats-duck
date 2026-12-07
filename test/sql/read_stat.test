@@ -59,6 +59,17 @@ c	-1000.3	1960-01-01	1960-01-01 00:00:00	1.0	3.0	00:00:00
 d	-1.4	1583-01-01	1583-01-01 00:00:00	2.0	1.0	16:10:10
 e	1000.3	NULL	NULL	1.0	1.0	NULL
 
+# SPSS ZSAV format. It needs zlib, and a build without zlib has to say so. The
+# file holds the same rows as sample.sav.
+statement maybe
+SELECT CASE WHEN count(*) = 5 THEN 'equal' ELSE error('sample.zsav differs from sample.sav') END
+FROM read_stat('./test/data/sample.zsav') z
+JOIN read_stat('./test/data/sample.sav') s
+  ON z.mychar = s.mychar AND z.mynum = s.mynum AND z.mydate IS NOT DISTINCT FROM s.mydate
+ AND z.dtime IS NOT DISTINCT FROM s.dtime AND z.mytime IS NOT DISTINCT FROM s.mytime
+----
+unsupported compression scheme
+
 # Explicit format parameter
 query T
 SELECT mychar FROM read_stat('./test/data/sample.sav', format := 'sav') LIMIT 1
@@ -96,6 +107,17 @@ SELECT STUDYID, TSPARMCD FROM read_stat('./test/data/ts.xpt') LIMIT 3
 CDISCPILOT01	ADDON
 CDISCPILOT01	AGEMAX
 CDISCPILOT01	AGEMIN
+
+# Rows that were deleted in SAS are not returned (#111). SAS marks a deleted row
+# and leaves its bytes in the file. This file has 5 rows, and 2 of them are
+# deleted. It is resources/datetime.sas7bdat of ReadStat (MIT licence), and the
+# expected values are those of ReadStat's src/test/test_list.h.
+query TTTTR
+SELECT Date1, Date2, "DateTime", DateTimeHi, Taiw FROM read_stat('./test/data/deleted_rows.sas7bdat')
+----
+1960-01-06	1960-01-04	1677-09-21 00:12:44	1677-09-21 00:12:43.145226	-17532.0
+1960-01-03	1960-01-05	2262-04-11 23:47:16	1960-01-01 00:00:00	1.0
+1960-01-06	1960-01-04	1677-09-21 00:12:44	2262-04-11 23:47:16.854774	-17532.0
 
 # Invalid file (HTML 404 error page saved with .xpt extension) — must error, not crash
 statement error
