@@ -58,3 +58,30 @@ To get the ggplot2 result, transform the column in the mapping.
 
 Open question: should the density's `x` and the violin's `y` reject a
 non-linear `VIA`, as the histogram's `x` does? Nothing rejects it today.
+
+## 6. `VIA linear` writes no scale type
+
+Added 2026-12-10, after #98 was merged.
+
+`VIA linear` wrote `"type":"linear"` into the scale. For almost every chart
+this changes nothing, because a quantitative channel is linear by default. A
+binned color, fill or stroke is the exception. Without a scale type, Vega-Lite
+gives it the type `bin-ordinal` and draws one color per bin. With
+`"type":"linear"` it draws a gradient. So `SCALE BINNED color` and
+`SCALE BINNED color VIA linear` gave two different charts, although `linear`
+is no transformation.
+
+Checked with `compile` of Vega-Lite 5.23.0, with and without the type. The
+scale differs for a binned color, fill and stroke. It is `linear` both times
+for x, y, size and opacity, binned or not, and for a color that is not binned.
+
+Massimo decided that `VIA linear` writes nothing. Its entry in
+`kScaleTransforms` has no type. The parser still records the `VIA`: the entry
+has no property, `ApplyScales` skips it, and `EffectiveTypeOverrides` makes
+the channel quantitative, as for every `VIA`.
+
+One rule came with it. `SCALE y VIA log2 SCALE y VIA linear` used to write
+both types, and a JSON reader takes the last one. With nothing to write,
+`linear` could no longer replace the `log`. So a `VIA` now removes what an
+earlier `VIA` of the same channel wrote. The last `VIA` decides, for every
+transform.

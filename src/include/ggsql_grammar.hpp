@@ -22,6 +22,7 @@ struct ScaleSpec {
 	string sub_object = "scale";  // channel sub-object: "scale" (TO/ZERO/DOMAIN), "axis" (LABEL),
 	                              // or "" for a property of the channel itself ("bin")
 	string property;              // sub-object property: "scheme", "domain", "zero", "title", ...
+	                              // Empty on the entry of VIA linear, which writes nothing.
 	string value_json;            // value formatted as JSON ('"viridis"', '[0,100]', 'false', '"My label"', ...)
 	string via;                   // VIA transform name (lower case) on entries a VIA produced, else empty
 	bool binned = false;          // true on the entry SCALE BINNED <aesthetic> produces

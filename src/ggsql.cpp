@@ -162,6 +162,9 @@ string ApplyScales(string layer_body, const vector<ScaleSpec> &scales) {
 	std::map<string, std::vector<string>> direct_keys;   // per-channel direct property names written so far
 	std::map<string, std::vector<string>> direct_entries; // the same properties as "key":value text
 	for (const auto &scale : scales) {
+		if (scale.property.empty()) {
+			continue; // the entry of VIA linear: it marks the channel and writes nothing
+		}
 		string entry = "\"" + scale.property + "\":" + scale.value_json;
 		if (scale.sub_object.empty()) {
 			// A direct property of the channel. It is written once per channel.
