@@ -72,11 +72,13 @@ that name is preserved across releases for backward compatibility.
   `0fc1b47`). Rows that were deleted in SAS are no longer returned: SAS marks a
   deleted row and leaves its bytes in the file. Long strings in Stata files that
   were NULL have their text, and blanks at the end of a Stata string are kept.
+  A string in a SAV file that has no continuation records is read whole. It was
+  cut to 8 bytes, and the columns after it held wrong values.
   `read_stat_metadata` shows the format of a SAS column with its width,
-  `MMDDYY10.` instead of `MMDDYY`. 739 public files were read with the old and the
-  new version. 695 give the same columns, rows and values. 22 differ, all for the
-  reasons given here and under Fixed. 6 could not be read before. 16 cannot be
-  read by either. `scripts/readstat-check` holds the scripts.
+  `MMDDYY10.` instead of `MMDDYY`. 739 public files were read with 0.9.1 and with
+  this version. 704 give the same columns, rows and values. 14 differ, all for
+  the reasons given here. 5 could not be read before. 16 cannot be read by
+  either. `scripts/readstat-check` holds the scripts.
 - **`read_stat` fails on a file that it cannot read to its end** (#107). It used
   to return the rows before the error and no message. A SAV file cut to 60% of
   its bytes gave 1,793 of 3,000 rows. A wrong `encoding` ended the table at the
@@ -275,8 +277,10 @@ other changes of #111 come with 0.10.
   showed one or two days later in SAS. Both now follow the calendar of SAS, as
   pandas and haven do. SAS has no 29 February 4000 or 8000, so `COPY` writes
   1 March for these two days. SPSS and Stata files are not affected. The fault is
-  in every release since 0.1.0. `test/sql/read_stat_sas_calendar.test` checks the
-  numbers in the file.
+  in every release since 0.1.0. A SAS file that an earlier release wrote with
+  such dates still holds the late numbers: 9999-12-31 written by 0.9.0 reads as
+  10000-01-02. Write such a file again. `test/sql/read_stat_sas_calendar.test`
+  checks the numbers in the file.
 
 ## [0.9.0-here-s-your-nine-pence] - 2026-10-28
 

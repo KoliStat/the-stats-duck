@@ -60,6 +60,15 @@ the year 20000. If its calendar also leaves out 29 February in the years 12000
 and 16000, those dates are still off. No file shows this, and the SAS date
 formats show years of four digits.
 
+## Files written by 0.9.0 and earlier
+
+A SAS file that an earlier release wrote still holds the count of DuckDB. 0.9.0
+stored 9999-12-31 as 2936549, and 0.9.1 reads that number as 10000-01-02. 0.9.0
+read its own files back right, because its reader made the same mistake. So a
+file with dates from 1 March 4000 on has to be written again. The other way
+round, 0.9.0 reads 9999-12-31 written by 0.9.1 as 9999-12-29. Both were checked
+with the two shells.
+
 ## The test
 
 A copy and a read cannot show this fault. `test/sql/read_stat_sas_calendar.test`
