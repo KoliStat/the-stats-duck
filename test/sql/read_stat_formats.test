@@ -1,0 +1,167 @@
+# name: test/sql/read_stat_formats.test
+# description: read_stat — date, time and datetime columns are found by their format
+# group: [stats_duck]
+
+require stats_duck
+
+# SAS, SPSS and Stata store a date as a number. The display format of the column
+# tells that it is a date, and the type of the file tells where counting starts.
+# Two things went wrong (#111). Only some widths of a format were known, so
+# MMDDYY10. gave a number. And the start was guessed from the format: DATETIME20
+# is a format of SAS and of SPSS, and an XPT file with it was 377 years off.
+#
+# COPY writes one format for each type. The tests put another one into the bytes.
+
+# ─── SAS transport files ────────────────────────────────────────────────────
+
+# An XPT header holds the format as a name of 8 characters, a width and the
+# number of decimals.
+statement ok
+CREATE MACRO xpt_format(name, width, decimals) AS
+hex(rpad(name, 8, ' ')) || printf('%04X', width) || printf('%04X', decimals)
+
+statement ok
+CREATE TABLE temporal AS
+SELECT DATE '2022-08-10' AS d, TIMESTAMP '2022-08-10 13:14:15.25' AS ts, TIME '13:14:15.25' AS tm
+
+statement ok
+COPY temporal TO '__TEST_DIR__/temporal.xpt'
+
+query T
+SELECT string_agg(column_name || ' ' || format, ', ') FROM read_stat_metadata('__TEST_DIR__/temporal.xpt')
+----
+D DATE9, TS DATETIME19, TM TIME8
+
+query TTT
+SELECT d, ts, tm FROM read_stat('__TEST_DIR__/temporal.xpt')
+----
+2022-08-10	2022-08-10 13:14:15.25	13:14:15.25
+
+# Dates. A width of 0 means that the file gives none.
+foreach format DATE,7 DATE,11 DATE,0 MMDDYY,10 MMDDYY,8 DDMMYY,10 YYMMDD,8 YYMMDDN,8 DDMMYYC,10 WEEKDATE,29 WORDDATE,18 MONYY,7 YYQ,6 JULIAN,7 E8601DA,10 B8601DA,8 IS8601DA,10
+
+statement ok
+COPY (SELECT unhex(replace(hex(content), xpt_format('DATE', 9, 0),
+                           xpt_format(split_part('${format}', ',', 1), split_part('${format}', ',', 2)::INTEGER, 0))) AS bytes
+      FROM read_blob('__TEST_DIR__/temporal.xpt')) TO '__TEST_DIR__/changed.xpt' (FORMAT blob)
+
+query TT
+SELECT typeof(d), d FROM read_stat('__TEST_DIR__/changed.xpt')
+----
+DATE	2022-08-10
+
+endloop
+
+# Datetimes. DTDATE shows the date of a datetime, so the number is a datetime.
+foreach format DATETIME,17,0 DATETIME,20,0 DATETIME,22,3 DATETIME,23,2 DATETIME,28,9 DATETIME,0,0 E8601DT,26,6 E8601DT,0,0 DATEAMPM,19,0 DTDATE,9,0
+
+statement ok
+COPY (SELECT unhex(replace(hex(content), xpt_format('DATETIME', 19, 0),
+                           xpt_format(split_part('${format}', ',', 1), split_part('${format}', ',', 2)::INTEGER,
+                                      split_part('${format}', ',', 3)::INTEGER))) AS bytes
+      FROM read_blob('__TEST_DIR__/temporal.xpt')) TO '__TEST_DIR__/changed.xpt' (FORMAT blob)
+
+query TT
+SELECT typeof(ts), ts FROM read_stat('__TEST_DIR__/changed.xpt')
+----
+TIMESTAMP	2022-08-10 13:14:15.25
+
+endloop
+
+# Times.
+foreach format TIME,5,0 TIME,12,3 HHMM,5,0 TOD,8,0 TIMEAMPM,11,0 E8601TM,15,6
+
+statement ok
+COPY (SELECT unhex(replace(hex(content), xpt_format('TIME', 8, 0),
+                           xpt_format(split_part('${format}', ',', 1), split_part('${format}', ',', 2)::INTEGER,
+                                      split_part('${format}', ',', 3)::INTEGER))) AS bytes
+      FROM read_blob('__TEST_DIR__/temporal.xpt')) TO '__TEST_DIR__/changed.xpt' (FORMAT blob)
+
+query TT
+SELECT typeof(tm), tm FROM read_stat('__TEST_DIR__/changed.xpt')
+----
+TIME	13:14:15.25
+
+endloop
+
+# Formats that are no date stay numbers. MMYY and YEAR show a part of a date.
+foreach format BEST,12 COMMA,10 YEAR,4 MMYY,7 DOLLAR,10
+
+statement ok
+COPY (SELECT unhex(replace(hex(content), xpt_format('DATE', 9, 0),
+                           xpt_format(split_part('${format}', ',', 1), split_part('${format}', ',', 2)::INTEGER, 0))) AS bytes
+      FROM read_blob('__TEST_DIR__/temporal.xpt')) TO '__TEST_DIR__/changed.xpt' (FORMAT blob)
+
+query TR
+SELECT typeof(d), d FROM read_stat('__TEST_DIR__/changed.xpt')
+----
+DOUBLE	22867.0
+
+endloop
+
+# ─── SPSS files ─────────────────────────────────────────────────────────────
+
+# A SAV header holds the format as one number: the code of the format, the width
+# and the number of decimals. DATE is 20, TIME 21, DATETIME 22, ADATE 23,
+# JDATE 24, EDATE 38, SDATE 39, YMDHMS 41.
+statement ok
+CREATE MACRO sav_format(code, width, decimals) AS
+printf('%02X', decimals) || printf('%02X', width) || printf('%02X', code) || '00'
+
+statement ok
+COPY temporal TO '__TEST_DIR__/temporal.sav'
+
+query T
+SELECT string_agg(column_name || ' ' || format, ', ') FROM read_stat_metadata('__TEST_DIR__/temporal.sav')
+----
+d DATE11, ts DATETIME20, tm TIME8
+
+query TTT
+SELECT d, ts, tm FROM read_stat('__TEST_DIR__/temporal.sav')
+----
+2022-08-10	2022-08-10 13:14:15.25	13:14:15.25
+
+# DATE9 is a format of SPSS and of SAS.
+foreach format 20,9 20,11 23,8 23,10 24,5 24,7 38,10 39,10 39,8
+
+statement ok
+COPY (SELECT unhex(replace(hex(content), sav_format(20, 11, 0),
+                           sav_format(split_part('${format}', ',', 1)::INTEGER, split_part('${format}', ',', 2)::INTEGER, 0))) AS bytes
+      FROM read_blob('__TEST_DIR__/temporal.sav')) TO '__TEST_DIR__/changed.sav' (FORMAT blob)
+
+query TT
+SELECT typeof(d), d FROM read_stat('__TEST_DIR__/changed.sav')
+----
+DATE	2022-08-10
+
+endloop
+
+foreach format 22,17,0 22,20,0 22,22,1 22,23,2 22,26,5 41,16,0 41,19,0 41,22,2
+
+statement ok
+COPY (SELECT unhex(replace(hex(content), sav_format(22, 20, 0),
+                           sav_format(split_part('${format}', ',', 1)::INTEGER, split_part('${format}', ',', 2)::INTEGER,
+                                      split_part('${format}', ',', 3)::INTEGER))) AS bytes
+      FROM read_blob('__TEST_DIR__/temporal.sav')) TO '__TEST_DIR__/changed.sav' (FORMAT blob)
+
+query TT
+SELECT typeof(ts), ts FROM read_stat('__TEST_DIR__/changed.sav')
+----
+TIMESTAMP	2022-08-10 13:14:15.25
+
+endloop
+
+foreach format 21,5,0 21,8,0 21,11,2
+
+statement ok
+COPY (SELECT unhex(replace(hex(content), sav_format(21, 8, 0),
+                           sav_format(split_part('${format}', ',', 1)::INTEGER, split_part('${format}', ',', 2)::INTEGER,
+                                      split_part('${format}', ',', 3)::INTEGER))) AS bytes
+      FROM read_blob('__TEST_DIR__/temporal.sav')) TO '__TEST_DIR__/changed.sav' (FORMAT blob)
+
+query TT
+SELECT typeof(tm), tm FROM read_stat('__TEST_DIR__/changed.sav')
+----
+TIME	13:14:15.25
+
+endloop

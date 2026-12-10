@@ -1,11 +1,13 @@
 #include "read_stat_types.hpp"
 #include "portable_string_hash.hpp"
 
+#include "duckdb/common/string_util.hpp"
 #include "duckdb/common/types/date.hpp"
 #include "duckdb/common/types/timestamp.hpp"
 #include "duckdb/common/types/time.hpp"
 #include "duckdb_compat.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <unordered_set>
@@ -20,53 +22,49 @@ namespace compat = statsduck::compat;
 // See portable_string_hash.hpp.
 using StrSet = std::unordered_set<string, stats_duck::PortableStringHash>;
 
-// ─── Format string tables ───────────────────────────────────────────────────────
+// ─── Format names ───────────────────────────────────────────────────────────────
+// Names without width and decimals, see FormatName. SAS and SPSS share some names,
+// so each has its own lists.
 
-static const StrSet DATE_FORMATS = {
-    // SAS
-    "WEEKDATE", "WEEKDATX", "MMDDYY", "DDMMYY", "YYMMDD", "DATE", "DATE7", "DATE9", "YYMMDD10",
-    "DDMMYYB", "DDMMYYB10", "DDMMYYC", "DDMMYYC10", "DDMMYYD", "DDMMYYD10",
-    "DDMMYYN6", "DDMMYYN8", "DDMMYYP", "DDMMYYP10", "DDMMYYS", "DDMMYYS10",
-    "MMDDYYB", "MMDDYYB10", "MMDDYYC", "MMDDYYC10", "MMDDYYD", "MMDDYYD10",
-    "MMDDYYN6", "MMDDYYN8", "MMDDYYP", "MMDDYYP10", "MMDDYYS", "MMDDYYS10",
-    "DTDATE", "IS8601DA", "E8601DA", "B8601DA",
-    "YYMMDDB", "YYMMDDD", "YYMMDDN", "YYMMDDP", "YYMMDDS",
-    "WORDDATE", "WORDDATX", "JULDAY", "JULIAN", "MONYY", "YYQ",
-    // SPSS
-    "DATE8", "DATE11", "DATE12", "ADATE", "ADATE8", "ADATE10",
-    "EDATE", "EDATE8", "EDATE10", "JDATE", "JDATE5", "JDATE7",
-    "SDATE", "SDATE8", "SDATE10",
+static const StrSet SAS_DATE_FORMATS = {
+    "DATE",     "DDMMYY",   "DDMMYYB",  "DDMMYYC",  "DDMMYYD", "DDMMYYN", "DDMMYYP", "DDMMYYS",
+    "MMDDYY",   "MMDDYYB",  "MMDDYYC",  "MMDDYYD",  "MMDDYYN", "MMDDYYP", "MMDDYYS", "YYMMDD",
+    "YYMMDDB",  "YYMMDDC",  "YYMMDDD",  "YYMMDDN",  "YYMMDDP", "YYMMDDS", "JULDAY",  "JULIAN",
+    "WEEKDATE", "WEEKDATX", "WORDDATE", "WORDDATX", "MONYY",   "YYQ",     "B8601DA", "E8601DA",
+    "IS8601DA",
 };
 
-static const StrSet DATETIME_FORMATS = {
-    // SAS
-    "DATETIME", "DATETIME17", "DATETIME18", "DATETIME19", "DATETIME20",
-    "DATETIME21", "DATETIME22", "E8601DT", "DATEAMPM", "MDYAMPM",
-    "IS8601DT", "B8601DT", "B8601DN",
-    // SPSS
-    "DATETIME8", "DATETIME17", "DATETIME20", "DATETIME23.2",
-    "YMDHMS16", "YMDHMS19", "YMDHMS19.2", "YMDHMS20",
+static const StrSet SAS_DATETIME_FORMATS = {
+    "DATETIME", "DATEAMPM", "MDYAMPM", "B8601DT", "E8601DT", "IS8601DT",
+    // These two show the date of a datetime. The number is still a datetime.
+    "DTDATE", "B8601DN",
 };
 
-static const StrSet TIME_FORMATS = {
-    // SAS
-    "TIME", "HHMM", "HHMMSS", "TIME5", "TIME8", "TIME20", "TIME20.3",
-    "TOD", "TIMEAMPM", "IS8601TM", "E8601TM", "B8601TM",
-    // SPSS
-    "DTIME", "TIME11.2",
+static const StrSet SAS_TIME_FORMATS = {
+    "TIME", "TIMEAMPM", "TOD", "HHMM", "HHMMSS", "B8601TM", "E8601TM", "IS8601TM",
 };
+
+static const StrSet SPSS_DATE_FORMATS = {"DATE", "ADATE", "EDATE", "JDATE", "SDATE"};
+
+static const StrSet SPSS_DATETIME_FORMATS = {"DATETIME", "YMDHMS"};
+
+// DTIME is not here. It shows days and hours, and a TIME cannot hold the days.
+static const StrSet SPSS_TIME_FORMATS = {"TIME"};
 
 enum class TemporalKind { NONE, DATE, TIMESTAMP, TIME };
 
-//! Determine if a format string represents a temporal type.
-//! Checks Stata prefix formats first, then exact matches.
-static TemporalKind ClassifyFormat(const char *format) {
-	if (!format || format[0] == '\0') {
-		return TemporalKind::NONE;
+//! The name of a SAS or SPSS format in upper case, without width and decimals:
+//! "MMDDYY10." is MMDDYY, "E8601DT26.6" is E8601DT. A name never ends in a digit.
+static string FormatName(const string &format) {
+	auto end = std::min(format.find('.'), format.size());
+	while (end > 0 && StringUtil::CharacterIsDigit(format[end - 1])) {
+		end--;
 	}
-	string fmt(format);
+	return StringUtil::Upper(format.substr(0, end));
+}
 
-	// Stata prefix formats — check TIME before TIMESTAMP since both use %tc
+static TemporalKind ClassifyStataFormat(const string &fmt) {
+	// Check TIME before TIMESTAMP since both use %tc
 	if (fmt.rfind("%td", 0) == 0 || fmt.rfind("%d", 0) == 0) {
 		return TemporalKind::DATE;
 	}
@@ -80,28 +78,44 @@ static TemporalKind ClassifyFormat(const char *format) {
 	if (fmt.rfind("%tC", 0) == 0 || fmt.rfind("%tc", 0) == 0) {
 		return TemporalKind::TIMESTAMP;
 	}
+	return TemporalKind::NONE;
+}
 
-	// Strip trailing width/decimals for matching (e.g., "DATE9." → "DATE9")
-	auto dot_pos = fmt.find('.');
-	string base = (dot_pos != string::npos) ? fmt.substr(0, dot_pos) : fmt;
-
-	// Check exact matches (order: timestamp before date, since some share prefixes)
-	if (DATETIME_FORMATS.count(base) || DATETIME_FORMATS.count(fmt)) {
+//! Determine if a format string represents a temporal type.
+static TemporalKind ClassifyFormat(const char *format, StatDateSystem date_system) {
+	if (!format || format[0] == '\0') {
+		return TemporalKind::NONE;
+	}
+	if (date_system == StatDateSystem::STATA) {
+		return ClassifyStataFormat(format);
+	}
+	const bool spss = date_system == StatDateSystem::SPSS;
+	const auto name = FormatName(format);
+	if ((spss ? SPSS_DATETIME_FORMATS : SAS_DATETIME_FORMATS).count(name)) {
 		return TemporalKind::TIMESTAMP;
 	}
-	if (DATE_FORMATS.count(base) || DATE_FORMATS.count(fmt)) {
+	if ((spss ? SPSS_DATE_FORMATS : SAS_DATE_FORMATS).count(name)) {
 		return TemporalKind::DATE;
 	}
-	if (TIME_FORMATS.count(base) || TIME_FORMATS.count(fmt)) {
+	if ((spss ? SPSS_TIME_FORMATS : SAS_TIME_FORMATS).count(name)) {
 		return TemporalKind::TIME;
 	}
-
 	return TemporalKind::NONE;
 }
 
 // ─── Type mapping ───────────────────────────────────────────────────────────────
 
-LogicalType MapReadStatType(readstat_type_t type, const char *format) {
+StatDateSystem DateSystemOfFile(const string &file_format) {
+	if (file_format == "dta") {
+		return StatDateSystem::STATA;
+	}
+	if (file_format == "sav" || file_format == "zsav" || file_format == "por") {
+		return StatDateSystem::SPSS;
+	}
+	return StatDateSystem::SAS;
+}
+
+LogicalType MapReadStatType(readstat_type_t type, const char *format, StatDateSystem date_system) {
 	switch (type) {
 	case READSTAT_TYPE_STRING:
 	case READSTAT_TYPE_STRING_REF:
@@ -115,7 +129,7 @@ LogicalType MapReadStatType(readstat_type_t type, const char *format) {
 	case READSTAT_TYPE_FLOAT:
 		return LogicalType::FLOAT;
 	case READSTAT_TYPE_DOUBLE: {
-		auto kind = ClassifyFormat(format);
+		auto kind = ClassifyFormat(format, date_system);
 		switch (kind) {
 		case TemporalKind::DATE:
 			return LogicalType::DATE;
@@ -134,37 +148,15 @@ LogicalType MapReadStatType(readstat_type_t type, const char *format) {
 
 // ─── Value conversion helpers ───────────────────────────────────────────────────
 
-//! Detect which epoch system the format uses
-enum class EpochSystem { SAS, SPSS, STATA };
-
-static EpochSystem DetectEpochSystem(const string &format) {
-	// Stata formats start with %
-	if (!format.empty() && format[0] == '%') {
-		return EpochSystem::STATA;
-	}
-	// SPSS date formats
-	if (format == "ADATE" || format == "ADATE8" || format == "ADATE10" || format == "EDATE" ||
-	    format == "EDATE8" || format == "EDATE10" || format == "JDATE" || format == "JDATE5" ||
-	    format == "JDATE7" || format == "SDATE" || format == "SDATE8" || format == "SDATE10" ||
-	    format == "DATE8" || format == "DATE11" || format == "DATE12" || format == "DTIME" ||
-	    format == "DATETIME8" || format == "DATETIME17" || format == "DATETIME20" ||
-	    format == "DATETIME23.2" || format == "YMDHMS16" || format == "YMDHMS19" ||
-	    format == "YMDHMS19.2" || format == "YMDHMS20" || format == "TIME11.2") {
-		return EpochSystem::SPSS;
-	}
-	return EpochSystem::SAS;
-}
-
-static void WriteDateValue(double raw, const string &format, Vector &vec, idx_t row) {
-	auto epoch = DetectEpochSystem(format);
+static void WriteDateValue(double raw, StatDateSystem date_system, Vector &vec, idx_t row) {
 	int32_t days;
-	switch (epoch) {
-	case EpochSystem::SPSS:
+	switch (date_system) {
+	case StatDateSystem::SPSS:
 		// SPSS: raw is seconds since 1582-10-14
 		days = static_cast<int32_t>(raw / 86400.0) + SPSS_EPOCH_OFFSET;
 		break;
-	case EpochSystem::STATA:
-	case EpochSystem::SAS:
+	case StatDateSystem::STATA:
+	case StatDateSystem::SAS:
 	default:
 		// SAS/Stata: raw is days since 1960-01-01
 		days = static_cast<int32_t>(raw) + SAS_EPOCH_OFFSET;
@@ -173,23 +165,22 @@ static void WriteDateValue(double raw, const string &format, Vector &vec, idx_t 
 	compat::WriteData<int32_t>(vec)[row] = days;
 }
 
-static void WriteTimestampValue(double raw, const string &format, Vector &vec, idx_t row) {
-	auto epoch = DetectEpochSystem(format);
+static void WriteTimestampValue(double raw, StatDateSystem date_system, Vector &vec, idx_t row) {
 	double seconds;
 	int32_t epoch_offset;
 
-	switch (epoch) {
-	case EpochSystem::SPSS:
+	switch (date_system) {
+	case StatDateSystem::SPSS:
 		// SPSS: raw is seconds since 1582-10-14
 		seconds = raw;
 		epoch_offset = SPSS_EPOCH_OFFSET;
 		break;
-	case EpochSystem::STATA:
+	case StatDateSystem::STATA:
 		// Stata %tc/%tC: raw is milliseconds since 1960-01-01
 		seconds = raw / 1000.0;
 		epoch_offset = STATA_EPOCH_OFFSET;
 		break;
-	case EpochSystem::SAS:
+	case StatDateSystem::SAS:
 	default:
 		// SAS: raw is seconds since 1960-01-01
 		seconds = raw;
@@ -204,9 +195,9 @@ static void WriteTimestampValue(double raw, const string &format, Vector &vec, i
 	compat::WriteData<int64_t>(vec)[row] = micros;
 }
 
-static void WriteTimeValue(double raw, const string &format, Vector &vec, idx_t row) {
+static void WriteTimeValue(double raw, StatDateSystem date_system, Vector &vec, idx_t row) {
 	double secs;
-	if (!format.empty() && format[0] == '%') {
+	if (date_system == StatDateSystem::STATA) {
 		// Stata: raw is milliseconds since 1960-01-01, extract time-of-day
 		secs = std::fmod(raw / 1000.0, 86400.0);
 	} else {
@@ -225,7 +216,7 @@ static void WriteTimeValue(double raw, const string &format, Vector &vec, idx_t 
 // characters). DuckDB's string heap asserts valid UTF-8, so we must ensure
 // every string we hand over is clean. Invalid bytes are replaced with U+FFFD.
 
-static std::string SanitizeUtf8(const char *data, size_t len) {
+std::string SanitizeUtf8(const char *data, size_t len) {
 	std::string result;
 	result.reserve(len);
 	size_t i = 0;
@@ -283,7 +274,7 @@ static std::string SanitizeUtf8(const char *data, size_t len) {
 // ─── Public API ─────────────────────────────────────────────────────────────────
 
 void WriteReadStatValue(readstat_value_t value, readstat_variable_t *variable, const LogicalType &target_type,
-                        const string &format, Vector &vec, idx_t row) {
+                        StatDateSystem date_system, Vector &vec, idx_t row) {
 	auto type_id = target_type.id();
 
 	switch (type_id) {
@@ -314,13 +305,13 @@ void WriteReadStatValue(readstat_value_t value, readstat_variable_t *variable, c
 		compat::WriteData<double>(vec)[row] = readstat_double_value(value);
 		break;
 	case LogicalTypeId::DATE:
-		WriteDateValue(readstat_double_value(value), format, vec, row);
+		WriteDateValue(readstat_double_value(value), date_system, vec, row);
 		break;
 	case LogicalTypeId::TIMESTAMP:
-		WriteTimestampValue(readstat_double_value(value), format, vec, row);
+		WriteTimestampValue(readstat_double_value(value), date_system, vec, row);
 		break;
 	case LogicalTypeId::TIME:
-		WriteTimeValue(readstat_double_value(value), format, vec, row);
+		WriteTimeValue(readstat_double_value(value), date_system, vec, row);
 		break;
 	default:
 		FlatVector::SetNull(vec, row, true);
