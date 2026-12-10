@@ -185,3 +185,10 @@ that has been written down than to re-derive it.
   shows one or two days later. Our round-trip tests could not see it; test
   files of haven and pandas did. The reader now adds the left-out days for SAS
   files and the writer takes them away.
+
+- [`2026-12-reading-the-release-pipeline.md`](2026-12-reading-the-release-pipeline.md) —
+  three results of the pipeline that do not mean what they seem to mean. The
+  deploy jobs end with success and upload nothing, because the repository has
+  no AWS keys. A red `windows_arm64` job followed the runner image, which had
+  lost `unzip`, not chance. A cancelled macOS job without steps is GitHub's
+  runner capacity.
