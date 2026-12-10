@@ -37,6 +37,7 @@ set(READSTAT_SOURCES
     ${READSTAT_DIR}/readstat_writer.c
     ${READSTAT_DIR}/sas/ieee.c
     ${READSTAT_DIR}/sas/readstat_sas.c
+    ${READSTAT_DIR}/sas/readstat_sas_rdc.c
     ${READSTAT_DIR}/sas/readstat_sas_rle.c
     ${READSTAT_DIR}/sas/readstat_sas7bdat_read.c
     ${READSTAT_DIR}/sas/readstat_sas7bdat_write.c

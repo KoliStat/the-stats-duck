@@ -1231,6 +1231,9 @@ SELECT * FROM read_stat('survey.sav', ignore_errors := true);
 Date, datetime, and time columns are automatically detected from format
 metadata and converted to DuckDB's native temporal types.
 
+Rows that were deleted in SAS but are still in the file are not returned. An XPT
+file can hold several datasets; `read_stat` reads the first one.
+
 A file that cannot be read to its end is an error. Examples are a download that
 was cut short, or a string that the given `encoding` cannot hold. The message
 says how many rows came before the error. `ignore_errors := true` returns those

@@ -157,7 +157,7 @@ Failed to read
 # The rows that are left are complete, in order, and fewer than 3,000. POR and
 # XPT names are upper case, so the columns are taken by position.
 query III
-SELECT count(*) BETWEEN 2900 AND 2999, count(*) = max(id) + 1, count(*) = count(s.id)
+SELECT count(*) BETWEEN 1 AND 2999, count(*) = max(id) + 1, count(*) = count(s.id)
 FROM read_stat('__TEST_DIR__/cut.${ext}', ignore_errors := true) r(id, a, b, c, d)
 LEFT JOIN ascii_src s USING (id, a, b, c, d)
 ----

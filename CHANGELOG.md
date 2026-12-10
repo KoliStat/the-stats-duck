@@ -68,6 +68,15 @@ that name is preserved across releases for backward compatibility.
 
 ### Changed
 
+- **ReadStat is updated from February to November 2026** (#111, `05cadd8` to
+  `0fc1b47`). Rows that were deleted in SAS are no longer returned: SAS marks a
+  deleted row and leaves its bytes in the file. Long strings in Stata files that
+  were NULL have their text, and blanks at the end of a Stata string are kept.
+  `read_stat_metadata` shows the format of a SAS column with its width,
+  `MMDDYY10.` instead of `MMDDYY`. 739 public files were read with the old and the
+  new version. 695 give the same columns, rows and values. 22 differ, all for the
+  reasons given here and under Fixed. 6 could not be read before. 16 cannot be
+  read by either. `scripts/readstat-check` holds the scripts.
 - **`read_stat` fails on a file that it cannot read to its end** (#107). It used
   to return the rows before the error and no message. A SAV file cut to 60% of
   its bytes gave 1,793 of 3,000 rows. A wrong `encoding` ended the table at the
@@ -118,6 +127,19 @@ that name is preserved across releases for backward compatibility.
 
 ### Fixed
 
+- **`read_stat` gave wrong dates for common SAS and SPSS formats** (#111). SAS
+  counts dates from 1960 and SPSS from 1582, and the reader guessed which one from
+  the display format. `DATETIME20.` in an XPT file was taken for SPSS, so
+  2022-08-10 was read as 1645-05-23. `DATETIME17.`, `DATETIME23.2` and `DATE11.`
+  had the same fault, and so had `DATE9` and `DATETIME22.1` in SAV files. Now the
+  type of the file decides. Other formats came back as numbers because their width
+  was not in a list, for example `MMDDYY10.`, `DDMMYY10.` and `E8601DA10.` in XPT
+  files. The width plays no role now. The fault is in every release since 0.1.0.
+  `test/sql/read_stat_formats.test` reads 58 formats.
+- **An XPT file with several datasets gives the rows of the first one** (#111).
+  `read_stat` went on after them and returned rows made of the bytes of the next
+  dataset: 98 rows instead of 10 for a small file. ReadStat has the same fault
+  (WizardMac/ReadStat#412), so the reader ends the file at the second dataset.
 - **`anova_oneway`, `chisq_independence` and `chisq_goodness_of_fit` sum
   over their groups in ascending key order** (#54). They summed in the
   iteration order of a hash map. That order follows the order in which the
