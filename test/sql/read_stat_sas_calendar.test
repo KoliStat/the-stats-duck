@@ -1,0 +1,124 @@
+# name: test/sql/read_stat_sas_calendar.test
+# description: read_stat and COPY — SAS dates from 1 March 4000 on follow the calendar of SAS
+# group: [stats_duck]
+
+require stats_duck
+
+# SAS leaves out 29 February in the years 4000 and 8000. The calendar of DuckDB
+# has these days. So from 1 March 4000 on, a SAS day number is one day behind
+# the count of DuckDB, and from 1 March 8000 on it is two days behind. SAS
+# stores 31DEC9999, a common "no end" date, as day 2936547; the count of DuckDB
+# gives 2936549. pandas and haven correct for this in the same way (haven issue
+# #728). SPSS files count with the calendar of DuckDB.
+#
+# A copy and a read cannot show the fault, because the reader and the writer
+# share it. So the tests read the stored numbers: they put a format that is not
+# a date into the bytes, and then read_stat returns the numbers.
+
+statement ok
+CREATE MACRO xpt_format(name, width, decimals) AS
+hex(rpad(name, 8, ' ')) || printf('%04X', width) || printf('%04X', decimals)
+
+statement ok
+CREATE MACRO sav_format(code, width, decimals) AS
+printf('%02X', decimals) || printf('%02X', width) || printf('%02X', code) || '00'
+
+statement ok
+CREATE TABLE far AS
+SELECT i, d, d + TIME '12:34:56' AS ts
+FROM (VALUES (1, DATE '1960-01-01'), (2, DATE '3999-12-31'), (3, DATE '4000-02-28'), (4, DATE '4000-03-01'),
+             (5, DATE '7999-12-31'), (6, DATE '8000-03-01'), (7, DATE '9999-12-31')) t(i, d)
+
+# ─── SAS transport files ────────────────────────────────────────────────────
+
+statement ok
+COPY far TO '__TEST_DIR__/far.xpt'
+
+statement ok
+COPY (SELECT unhex(replace(replace(hex(content),
+                                   xpt_format('DATE', 9, 0), xpt_format('BEST', 12, 0)),
+                           xpt_format('DATETIME', 19, 0), xpt_format('BEST', 12, 0))) AS bytes
+      FROM read_blob('__TEST_DIR__/far.xpt')) TO '__TEST_DIR__/far_numbers.xpt' (FORMAT blob)
+
+# Days and seconds since 1960-01-01, as SAS counts them.
+query III
+SELECT i::INTEGER, d::BIGINT, ts::BIGINT FROM read_stat('__TEST_DIR__/far_numbers.xpt') ORDER BY i
+----
+1	0	45296
+2	745094	64376166896
+3	745153	64381264496
+4	745154	64381350896
+5	2206063	190603888496
+6	2206123	190609072496
+7	2936547	253717706096
+
+query III
+SELECT i::INTEGER, d, ts FROM read_stat('__TEST_DIR__/far.xpt') ORDER BY i
+----
+1	1960-01-01	1960-01-01 12:34:56
+2	3999-12-31	3999-12-31 12:34:56
+3	4000-02-28	4000-02-28 12:34:56
+4	4000-03-01	4000-03-01 12:34:56
+5	7999-12-31	7999-12-31 12:34:56
+6	8000-03-01	8000-03-01 12:34:56
+7	9999-12-31	9999-12-31 12:34:56
+
+# SAS has no 29 February 4000, so the writer stores the next day.
+statement ok
+COPY (SELECT 1 AS i, DATE '4000-02-29' AS d, TIMESTAMP '8000-02-29 12:34:56' AS ts) TO '__TEST_DIR__/leap.xpt'
+
+query II
+SELECT d, ts FROM read_stat('__TEST_DIR__/leap.xpt')
+----
+4000-03-01	8000-03-01 12:34:56
+
+# ─── SAS data sets ──────────────────────────────────────────────────────────
+
+statement ok
+COPY far TO '__TEST_DIR__/far.sas7bdat'
+
+query III
+SELECT i::INTEGER, d, ts FROM read_stat('__TEST_DIR__/far.sas7bdat') ORDER BY i
+----
+1	1960-01-01	1960-01-01 12:34:56
+2	3999-12-31	3999-12-31 12:34:56
+3	4000-02-28	4000-02-28 12:34:56
+4	4000-03-01	4000-03-01 12:34:56
+5	7999-12-31	7999-12-31 12:34:56
+6	8000-03-01	8000-03-01 12:34:56
+7	9999-12-31	9999-12-31 12:34:56
+
+# ─── SPSS files ─────────────────────────────────────────────────────────────
+
+statement ok
+COPY far TO '__TEST_DIR__/far.sav'
+
+# F, code 5, is a plain number format.
+statement ok
+COPY (SELECT unhex(replace(replace(hex(content),
+                                   sav_format(20, 11, 0), sav_format(5, 11, 0)),
+                           sav_format(22, 20, 0), sav_format(5, 20, 0))) AS bytes
+      FROM read_blob('__TEST_DIR__/far.sav')) TO '__TEST_DIR__/far_numbers.sav' (FORMAT blob)
+
+# Seconds since 1582-10-14, with every 29 February.
+query III
+SELECT i::INTEGER, d::BIGINT, ts::BIGINT FROM read_stat('__TEST_DIR__/far_numbers.sav') ORDER BY i
+----
+1	11903760000	11903805296
+2	76279881600	76279926896
+3	76284979200	76285024496
+4	76285152000	76285197296
+5	202507689600	202507734896
+6	202512960000	202513005296
+7	265621593600	265621638896
+
+query III
+SELECT i::INTEGER, d, ts FROM read_stat('__TEST_DIR__/far.sav') ORDER BY i
+----
+1	1960-01-01	1960-01-01 12:34:56
+2	3999-12-31	3999-12-31 12:34:56
+3	4000-02-28	4000-02-28 12:34:56
+4	4000-03-01	4000-03-01 12:34:56
+5	7999-12-31	7999-12-31 12:34:56
+6	8000-03-01	8000-03-01 12:34:56
+7	9999-12-31	9999-12-31 12:34:56

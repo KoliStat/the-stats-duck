@@ -10,8 +10,8 @@ that name is preserved across releases for backward compatibility.
 
 ## [0.9.1-he-says-he-s-not-dead] - 2026-12-10
 
-This release holds one fix. The update of ReadStat and the other changes of #111
-come with 0.10.
+This release fixes dates in SAS and SPSS files. The update of ReadStat and the
+other changes of #111 come with 0.10.
 
 ### Fixed
 
@@ -24,6 +24,15 @@ come with 0.10.
   because their width was not in a list, for example `MMDDYY10.`, `DDMMYY10.` and
   `E8601DA10.`. The width plays no role now. The fault is in every release since
   0.1.0. `test/sql/read_stat_formats.test` reads 58 formats.
+- **SAS dates from 1 March 4000 on were one or two days off**, in `read_stat` and
+  in `COPY ... TO` an XPT or SAS7BDAT file. SAS leaves out 29 February in the
+  years 4000 and 8000, and the calendar of DuckDB does not. So 31DEC9999, a common
+  SAS date for "no end", was read as 9999-12-29. A date written to a SAS file
+  showed one or two days later in SAS. Both now follow the calendar of SAS, as
+  pandas and haven do. SAS has no 29 February 4000 or 8000, so `COPY` writes
+  1 March for these two days. SPSS and Stata files are not affected. The fault is
+  in every release since 0.1.0. `test/sql/read_stat_sas_calendar.test` checks the
+  numbers in the file.
 
 ## [0.9.0-here-s-your-nine-pence] - 2026-10-28
 

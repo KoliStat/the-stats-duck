@@ -1199,7 +1199,8 @@ SELECT * FROM 'survey.sav';
 ```
 
 Date, datetime, and time columns are automatically detected from format
-metadata and converted to DuckDB's native temporal types.
+metadata and converted to DuckDB's native temporal types. Dates in SAS files
+follow the calendar of SAS, which has no 29 February in the years 4000 and 8000.
 
 `read_stat` is wired through DuckDB's virtual file system, so the same call
 works against:
