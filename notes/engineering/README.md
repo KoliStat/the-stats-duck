@@ -160,3 +160,12 @@ that has been written down than to re-derive it.
   'VERIFY_VECTORS'` on DuckDB 2.0 failed them with `DataChunk::Verify - size
   mismatch`. Fix: `compat::SetCardinality`, which calls `SetChildCardinality`
   on 2.0. A script lists deprecated calls, and a CI job runs it.
+
+- [`2026-12-read-stat-late-errors.md`](2026-12-read-stat-late-errors.md) —
+  `read_stat` returned a shorter table without a message when a file was
+  damaged, and its last row held values of another row (#107). Five causes,
+  among them two in ReadStat: it accepts an XPT file that ends inside a row, and
+  its SAS7BDAT reader does not notice a failed read. Fix: an error, with
+  `ignore_errors := true` for the complete rows before it. How a stricter reader
+  was checked on 728 public files and 3,723 cut ones, what cannot be noticed, and
+  how to damage a file in SQL for a test.

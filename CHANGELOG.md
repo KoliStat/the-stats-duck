@@ -68,6 +68,22 @@ that name is preserved across releases for backward compatibility.
 
 ### Changed
 
+- **`read_stat` fails on a file that it cannot read to its end** (#107). It used
+  to return the rows before the error and no message. A SAV file cut to 60% of
+  its bytes gave 1,793 of 3,000 rows. A wrong `encoding` ended the table at the
+  first string that it could not convert. The last row was wrong as well: the
+  cells after the error held values of another row. The new parameter
+  `ignore_errors := true` returns the complete rows before the error. Three more
+  cases are errors now. An XPT file that ends inside a row or inside an 80-byte
+  record: ReadStat reports success for it. A failed read: a SAS7BDAT file
+  returned repeated rows after one. A file whose columns changed between
+  `PREPARE` and `EXECUTE`: the values of a lost column came from unwritten
+  memory. Out of Memory was an error before, and it no longer leaks ReadStat's
+  buffers. Public test files were read before and after the change: all 712
+  readable ones give the same rows and values. They were then cut at 3,723
+  places. 2,726 of those read as shorter tables without an error before, and 9
+  do now. These 9 are XPT files cut exactly at the end of a row and of a record.
+  `test/sql/read_stat_errors.test` covers all five formats.
 - **`emmeans` derives the Tukey multiplier once per distinct `(alpha, k, df)`**
   (#72). The studentized-range quantile behind the `'tukey'` confidence limits
   was searched again on every row, and it was most of the run. It is now kept

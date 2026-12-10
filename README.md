@@ -982,7 +982,7 @@ position and are excluded from `n`.
 
 | Function                                | Description                   |
 | --------------------------------------- | ----------------------------- |
-| `read_stat(path, [format], [encoding])` | Read SAS / SPSS / Stata files |
+| `read_stat(path, [format], [encoding], [ignore_errors])` | Read SAS / SPSS / Stata files |
 
 ### Data export (COPY function)
 
@@ -1223,10 +1223,21 @@ SELECT * FROM read_stat('data.dat', format := 'dta');
 
 -- Replacement scan: query files directly
 SELECT * FROM 'survey.sav';
+
+-- Damaged file: the complete rows before the error
+SELECT * FROM read_stat('survey.sav', ignore_errors := true);
 ```
 
 Date, datetime, and time columns are automatically detected from format
 metadata and converted to DuckDB's native temporal types.
+
+A file that cannot be read to its end is an error. Examples are a download that
+was cut short, or a string that the given `encoding` cannot hold. The message
+says how many rows came before the error. `ignore_errors := true` returns those
+rows; it does not continue after the error. A file with no complete row, a
+failed read and a lack of memory are errors in both cases. One case cannot be
+noticed: an XPT file has no row count, so a file that was cut exactly at the end
+of a row and of an 80-byte record reads as a shorter table.
 
 `read_stat` is wired through DuckDB's virtual file system, so the same call
 works against:

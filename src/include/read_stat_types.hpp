@@ -16,6 +16,9 @@ constexpr int32_t STATA_EPOCH_OFFSET = -3653;  // 1960-01-01
 //! Map a ReadStat variable type + format string to a DuckDB LogicalType
 LogicalType MapReadStatType(readstat_type_t type, const char *format);
 
+//! Replaces bytes that are not valid UTF-8 with U+FFFD.
+std::string SanitizeUtf8(const char *data, size_t len);
+
 //! Write a ReadStat value into a DuckDB vector at the given row, handling type conversion.
 //! Caller must check for missing values before calling this.
 void WriteReadStatValue(readstat_value_t value, readstat_variable_t *variable, const LogicalType &target_type,

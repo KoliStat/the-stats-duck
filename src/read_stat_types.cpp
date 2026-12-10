@@ -225,7 +225,7 @@ static void WriteTimeValue(double raw, const string &format, Vector &vec, idx_t 
 // characters). DuckDB's string heap asserts valid UTF-8, so we must ensure
 // every string we hand over is clean. Invalid bytes are replaced with U+FFFD.
 
-static std::string SanitizeUtf8(const char *data, size_t len) {
+std::string SanitizeUtf8(const char *data, size_t len) {
 	std::string result;
 	result.reserve(len);
 	size_t i = 0;
