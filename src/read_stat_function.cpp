@@ -147,6 +147,8 @@ struct ReadStatBindData : public FunctionData {
 	vector<string> column_names;
 	vector<LogicalType> column_types;
 	vector<string> column_formats;
+	//! The date system of the file, from its format.
+	StatDateSystem date_system = StatDateSystem::SAS;
 	string error_message;
 
 	unique_ptr<FunctionData> Copy() const override {
@@ -154,6 +156,7 @@ struct ReadStatBindData : public FunctionData {
 		copy->path = path;
 		copy->format = format;
 		copy->encoding = encoding;
+		copy->date_system = date_system;
 		copy->row_count = row_count;
 		copy->column_names = column_names;
 		copy->column_types = column_types;
@@ -186,7 +189,7 @@ static int BindVariableHandler(int index, readstat_variable_t *variable, const c
 
 	bind_data.column_names.emplace_back(name ? name : "");
 	bind_data.column_formats.emplace_back(format ? format : "");
-	bind_data.column_types.push_back(MapReadStatType(type, format));
+	bind_data.column_types.push_back(MapReadStatType(type, format, bind_data.date_system));
 
 	return READSTAT_HANDLER_OK;
 }
@@ -230,6 +233,7 @@ static unique_ptr<FunctionData> ReadStatBind(ClientContext &context, TableFuncti
 	if (bind_data->format.empty()) {
 		throw InvalidInputException("Cannot detect file format. Specify it with: read_stat('file', format := 'sas7bdat')");
 	}
+	bind_data->date_system = DateSystemOfFile(bind_data->format);
 
 	// Parse the header only: metadata + variables give us the schema, then
 	// BindAbortValueHandler stops the parse before the data section is read.
@@ -317,8 +321,7 @@ static int LoadValueHandler(int obs_index, readstat_variable_t *variable, readst
 	    readstat_value_is_defined_missing(value, variable)) {
 		FlatVector::SetNull(vec, row, true);
 	} else {
-		WriteReadStatValue(value, variable, lc.bind_data->column_types[col],
-		                   lc.bind_data->column_formats[col], vec, row);
+		WriteReadStatValue(value, variable, lc.bind_data->column_types[col], lc.bind_data->date_system, vec, row);
 	}
 	if (row + 1 > lc.staged) {
 		lc.staged = row + 1;

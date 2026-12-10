@@ -101,3 +101,10 @@ that has been written down than to re-derive it.
   scalar function must be marked fallible, `row()` is a TUPLE, and the arrow
   lambda is rejected. Also: 2.0 links an extension into `unittest` only on
   request, and a suite with every file skipped still exits 0.
+
+- [`2026-12-sas-calendar-after-4000.md`](2026-12-sas-calendar-after-4000.md) —
+  SAS leaves out 29 February in the years 4000 and 8000, and DuckDB does not.
+  So `read_stat` read 31DEC9999 as 9999-12-29, and `COPY` stored dates that SAS
+  shows one or two days later. Our round-trip tests could not see it; test
+  files of haven and pandas did. The reader now adds the left-out days for SAS
+  files and the writer takes them away.

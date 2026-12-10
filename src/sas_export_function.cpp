@@ -537,15 +537,20 @@ static void InsertValue(readstat_writer_t *writer, const readstat_variable_t *va
 		// SAS DATE: days since 1960-01-01 (epoch_offset = SAS_EPOCH_OFFSET = -3653).
 		// SPSS DATE: SECONDS since 1582-10-14 (epoch_offset = SPSS_EPOCH_OFFSET = -141428,
 		// then × 86400 to convert days→seconds).
+		// SAS has no 29 February 4000 or 8000, so SAS days after them are fewer.
 		auto days = UnifiedVectorFormat::GetData<date_t>(fmt)[idx].days;
 		double offset_days = static_cast<double>(days - epoch_offset);
-		double v = IsSpssFamily(sas_format) ? offset_days * 86400.0 : offset_days;
+		double v = IsSpssFamily(sas_format) ? offset_days * 86400.0
+		                                    : offset_days - SasSkippedLeapDaysForDuckDB(offset_days, 1);
 		readstat_insert_double_value(writer, var, v);
 		break;
 	}
 	case LogicalTypeId::TIMESTAMP: {
 		auto micros = UnifiedVectorFormat::GetData<timestamp_t>(fmt)[idx].value;
 		double secs = static_cast<double>(micros) / 1e6 - static_cast<double>(epoch_offset) * 86400.0;
+		if (!IsSpssFamily(sas_format)) {
+			secs -= 86400.0 * SasSkippedLeapDaysForDuckDB(secs, 86400.0);
+		}
 		readstat_insert_double_value(writer, var, secs);
 		break;
 	}
