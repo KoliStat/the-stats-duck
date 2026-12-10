@@ -72,6 +72,10 @@ jobs:
       artifact_postfix: -v2
       opt_in_archs: "windows_arm64;osx_amd64"
 
+  # This stage uploads nothing today. The repository has no AWS keys, so the
+  # upload script prints "No AWS key found, skipping.." and ends with success.
+  # Users get native binaries from the community registry, which builds them
+  # from source. See notes/engineering/2026-12-reading-the-release-pipeline.md.
   duckdb-stable-deploy:
     name: Deploy extension binaries
     needs: duckdb-stable-build
