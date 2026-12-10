@@ -156,10 +156,13 @@ static void WriteDateValue(double raw, StatDateSystem date_system, Vector &vec, 
 		days = static_cast<int32_t>(raw / 86400.0) + SPSS_EPOCH_OFFSET;
 		break;
 	case StatDateSystem::STATA:
+		// Stata: raw is days since 1960-01-01
+		days = static_cast<int32_t>(raw) + STATA_EPOCH_OFFSET;
+		break;
 	case StatDateSystem::SAS:
 	default:
-		// SAS/Stata: raw is days since 1960-01-01
-		days = static_cast<int32_t>(raw) + SAS_EPOCH_OFFSET;
+		// SAS: raw is days since 1960-01-01, in the calendar of SAS
+		days = static_cast<int32_t>(raw) + SasSkippedLeapDays(raw, 1) + SAS_EPOCH_OFFSET;
 		break;
 	}
 	compat::WriteData<int32_t>(vec)[row] = days;
@@ -182,8 +185,8 @@ static void WriteTimestampValue(double raw, StatDateSystem date_system, Vector &
 		break;
 	case StatDateSystem::SAS:
 	default:
-		// SAS: raw is seconds since 1960-01-01
-		seconds = raw;
+		// SAS: raw is seconds since 1960-01-01, in the calendar of SAS
+		seconds = raw + 86400.0 * SasSkippedLeapDays(raw, 86400.0);
 		epoch_offset = SAS_EPOCH_OFFSET;
 		break;
 	}

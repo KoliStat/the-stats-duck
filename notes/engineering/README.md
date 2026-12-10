@@ -176,3 +176,10 @@ that has been written down than to re-derive it.
   older fault: the date system was guessed from the format, so `DATETIME20.` in an
   XPT file was 377 years off. Also: deleted rows, several datasets in an XPT file,
   what changed on 739 public files, and the steps for the next update.
+
+- [`2026-12-sas-calendar-after-4000.md`](2026-12-sas-calendar-after-4000.md) —
+  SAS leaves out 29 February in the years 4000 and 8000, and DuckDB does not.
+  So `read_stat` read 31DEC9999 as 9999-12-29, and `COPY` stored dates that SAS
+  shows one or two days later. Our round-trip tests could not see it; test
+  files of haven and pandas did. The reader now adds the left-out days for SAS
+  files and the writer takes them away.

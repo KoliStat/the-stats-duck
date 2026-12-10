@@ -1229,7 +1229,8 @@ SELECT * FROM read_stat('survey.sav', ignore_errors := true);
 ```
 
 Date, datetime, and time columns are automatically detected from format
-metadata and converted to DuckDB's native temporal types.
+metadata and converted to DuckDB's native temporal types. Dates in SAS files
+follow the calendar of SAS, which has no 29 February in the years 4000 and 8000.
 
 Rows that were deleted in SAS but are still in the file are not returned. An XPT
 file can hold several datasets; `read_stat` reads the first one.
