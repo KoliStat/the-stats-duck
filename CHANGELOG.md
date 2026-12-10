@@ -8,6 +8,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 The extension installs and loads in DuckDB under the technical name `stats_duck` —
 that name is preserved across releases for backward compatibility.
 
+## [0.9.1-he-says-he-s-not-dead] - 2026-12-10
+
+This release holds one fix. The update of ReadStat and the other changes of #111
+come with 0.10.
+
+### Fixed
+
+- **`read_stat` gave wrong dates for common SAS and SPSS formats** (#111). SAS
+  counts dates from 1960 and SPSS from 1582, and the reader guessed which one from
+  the display format. `DATETIME20.` in an XPT or SAS7BDAT file was taken for
+  SPSS, so 2022-08-10 was read as 1645-05-23. `DATETIME17.`, `DATETIME23.2` and
+  `DATE11.` had the same fault, and so had `DATE9` and `DATETIME22.1` in SAV
+  files. Now the type of the file decides. Other formats came back as numbers
+  because their width was not in a list, for example `MMDDYY10.`, `DDMMYY10.` and
+  `E8601DA10.`. The width plays no role now. The fault is in every release since
+  0.1.0. `test/sql/read_stat_formats.test` reads 58 formats.
+
 ## [0.9.0-here-s-your-nine-pence] - 2026-10-28
 
 ### Added
