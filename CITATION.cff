@@ -14,8 +14,8 @@ authors:
     given-names: Massimo
 repository-code: "https://github.com/KoliStat/the-stats-duck"
 url: "https://github.com/KoliStat/the-stats-duck"
-version: 0.9.0-here-s-your-nine-pence
-date-released: "2026-10-28"
+version: 0.9.1-he-says-he-s-not-dead
+date-released: "2026-12-10"
 license: Apache-2.0
 keywords:
   - duckdb
