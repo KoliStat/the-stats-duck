@@ -108,10 +108,45 @@ VISUALIZE bill_len AS x, bill_dep AS y FROM penguins DRAW point SCALE y VIA pseu
 ----
 {"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative","scale":{"type":"symlog"}}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y FROM penguins'}
 
+# linear is no transformation, and it is Vega-Lite's default for a quantitative
+# channel. So VIA linear writes no scale type.
 query TT
 VISUALIZE bill_len AS x, bill_dep AS y FROM penguins DRAW point SCALE y via LINEAR
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative","scale":{"type":"linear"}}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y FROM penguins'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y FROM penguins'}
+
+# The other options of the same SCALE are still written.
+query TT
+VISUALIZE bill_len AS x, bill_dep AS y FROM penguins DRAW point SCALE y VIA linear ZERO false
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative","scale":{"zero":false}}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y FROM penguins'}
+
+# VIA linear makes the channel quantitative, as every VIA does.
+query TT
+VISUALIZE bill_len AS x, bill_dep AS y, body_mass AS color FROM penguins DRAW point SCALE color VIA linear
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"color":{"field":"color","type":"quantitative"}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, body_mass AS color FROM penguins'}
+
+query TT
+VISUALIZE bill_len AS x, bill_dep AS y, body_mass AS color:ordinal FROM penguins DRAW point SCALE color VIA linear
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"color":{"field":"color","type":"ordinal"}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, body_mass AS color FROM penguins'}
+
+# The last VIA of a channel decides, also when it is linear.
+query TT
+VISUALIZE bill_len AS x, bill_dep AS y FROM penguins DRAW point SCALE y VIA linear SCALE y VIA sqrt
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative","scale":{"type":"sqrt"}}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y FROM penguins'}
+
+query TT
+VISUALIZE bill_len AS x, bill_dep AS y FROM penguins DRAW point SCALE y VIA log2 SCALE y VIA linear
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y FROM penguins'}
+
+query TT
+VISUALIZE bill_len AS x, bill_dep AS y FROM penguins DRAW point SCALE y VIA log2 ZERO false SCALE y VIA linear
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative","scale":{"zero":false}}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y FROM penguins'}
 
 query TT
 VISUALIZE bill_len AS x, bill_dep AS y FROM penguins DRAW point SCALE y VIA log ZERO false SETTING reverse => true
@@ -173,10 +208,24 @@ VISUALIZE bill_len AS x, bill_dep AS y, body_mass AS color FROM penguins DRAW po
 ----
 {"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"color":{"field":"color","type":"quantitative","bin":true,"scale":{"scheme":"viridis"}}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, body_mass AS color FROM penguins'}
 
+# With a scale type of linear, Vega-Lite draws a binned color, fill or stroke
+# as a gradient. Without one it draws one color per bin (its scale type is
+# bin-ordinal). So VIA linear leaves the bins as they are: this statement
+# gives the same output as SCALE BINNED color.
 query TT
 VISUALIZE bill_len AS x, bill_dep AS y, body_mass AS color FROM penguins DRAW point SCALE BINNED color VIA linear
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"color":{"field":"color","type":"quantitative","bin":true,"scale":{"type":"linear"}}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, body_mass AS color FROM penguins'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"color":{"field":"color","type":"quantitative","bin":true}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, body_mass AS color FROM penguins'}
+
+query TT
+VISUALIZE bill_len AS x, bill_dep AS y, body_mass AS color FROM penguins DRAW point SCALE BINNED color VIA linear TO viridis
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"color":{"field":"color","type":"quantitative","bin":true,"scale":{"scheme":"viridis"}}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, body_mass AS color FROM penguins'}
+
+query TT
+VISUALIZE bill_len AS x, bill_dep AS y, body_mass AS fill FROM penguins DRAW point SCALE BINNED fill VIA linear
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"fill":{"field":"fill","type":"quantitative","bin":true}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, body_mass AS fill FROM penguins'}
 
 query TT
 VISUALIZE bill_len AS x, bill_dep AS y, body_mass AS color FROM penguins DRAW point SCALE BINNED color SCALE BINNED color
@@ -282,7 +331,7 @@ SCALE shape cannot take VIA: Vega-Lite has no continuous scale for shape
 query TT
 VISUALIZE bill_len AS x FROM penguins DRAW histogram SCALE x VIA linear
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"bar","encoding":{"x":{"field":"x","type":"quantitative","bin":true,"scale":{"type":"linear"}},"y":{"aggregate":"count","type":"quantitative"}}}	{layer_0=SELECT bill_len AS x FROM penguins}
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"bar","encoding":{"x":{"field":"x","type":"quantitative","bin":true},"y":{"aggregate":"count","type":"quantitative"}}}	{layer_0=SELECT bill_len AS x FROM penguins}
 
 query TT
 VISUALIZE bill_len AS x, bill_dep AS y, body_mass AS fill FROM penguins DRAW point SCALE fill VIA log

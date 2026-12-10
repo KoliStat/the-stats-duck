@@ -52,14 +52,15 @@ that name is preserved across releases for backward compatibility.
   upstream ggsql's syntax. `SETTING` takes the `name => value` form, and
   `reverse` is its only setting so far. `reverse` sets the scale's
   `reverse` property. `VIA` maps upstream's transform names to Vega-Lite
-  scale types. `linear` gives a linear scale. `log`, `log2` and `ln` give a
-  log scale with base 10, 2 and e. `sqrt` gives a square-root scale.
+  scale types. `linear` writes no scale type: a quantitative channel is
+  linear by default, and a binned color keeps one color per bin. `log`,
+  `log2` and `ln` give a log scale with base 10, 2 and e. `sqrt` gives a square-root scale.
   `square` gives a power scale with exponent 2. `asinh` and the three
   `pseudo_log` names give `symlog`. `BINNED` sets `"bin": true` on the
   channel and needs no further option. `VIA` and `BINNED` make the channel
   quantitative unless its mapping carries a `:type` suffix. Vega-Lite drops
-  a continuous scale on a nominal channel. `shape`, `linetype`, `text` and
-  `tooltip` take no `VIA`. Vega-Lite bins in the data's own units. So a
+  a continuous scale on a nominal channel. The last `VIA` of a channel
+  decides. `shape`, `linetype`, `text` and `tooltip` take no `VIA`. Vega-Lite bins in the data's own units. So a
   binned channel takes no transform other than `linear`, and neither does
   a histogram's `x`. `VIA` changes only the scale: density, violin,
   regression and stat layers still compute on the untransformed values.

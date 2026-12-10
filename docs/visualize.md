@@ -321,7 +321,7 @@ is an error. You may write `=>` with or without spaces around it.
 
 | `VIA` | Vega-Lite scale |
 |-------|-----------------|
-| `linear` | `linear` |
+| `linear` | none: a quantitative channel is linear by default |
 | `log`, `log2`, `ln` | `log` with base 10, 2 and e |
 | `sqrt` | `sqrt` |
 | `square` | `pow` with exponent 2 |
@@ -332,6 +332,9 @@ is an error. You may write `=>` with or without spaces around it.
 - `VIA` makes the channel quantitative, because Vega-Lite applies a
   continuous scale only to a quantitative channel. A `:type` suffix on the
   mapping takes precedence.
+- `linear` is no transformation, so it writes no scale type. A chart with a
+  quantitative channel stays as it is, also a binned one.
+- When a channel has several `VIA`, the last one decides.
 - `shape`, `linetype`, `text` and `tooltip` take no `VIA`.
 
 `VIA` changes only the Vega-Lite scale that draws the values. Marks that

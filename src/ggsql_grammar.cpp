@@ -3,6 +3,8 @@
 
 #include "duckdb/common/string_util.hpp"
 
+#include <algorithm>
+
 namespace duckdb {
 namespace ggsql {
 
@@ -15,14 +17,18 @@ struct TokenizeResult {
 
 // SCALE ... VIA transforms. Each maps to a Vega-Lite scale type and an
 // optional second property (base or exponent), scanned in order.
+//
+// linear has no scale type. It is no transformation, and it is Vega-Lite's
+// default for a quantitative channel. An explicit "type":"linear" changes one
+// chart: a binned color is drawn as a gradient instead of one color per bin.
 struct ScaleTransform {
 	const char *name;
-	const char *type;
+	const char *type;           // nullptr when the transform writes no scale type
 	const char *extra_property; // nullptr when the transform sets only the type
 	const char *extra_value;    // JSON text
 };
 const ScaleTransform kScaleTransforms[] = {
-    {"linear", "linear", nullptr, nullptr},
+    {"linear", nullptr, nullptr, nullptr},
     {"log", "log", nullptr, nullptr},
     {"log2", "log", "base", "2"},
     {"ln", "log", "base", "2.718281828459045"},
@@ -770,10 +776,23 @@ ParseResult ParseGgsql(const string &query) {
 					return result;
 				}
 				string via = transform->name;
+				// The last VIA of a channel decides. So this one takes away
+				// what an earlier VIA of the channel wrote. VIA linear needs
+				// this, because it writes no type that could replace one.
+				auto &scales = result.stmt.scales;
+				auto from_earlier_via = [&](const ScaleSpec &earlier) {
+					return earlier.aesthetic == aesthetic && !earlier.via.empty();
+				};
+				scales.erase(std::remove_if(scales.begin(), scales.end(), from_earlier_via), scales.end());
+				// Without a scale type the entry has no property and writes
+				// nothing. It still marks the channel as one with a VIA, and
+				// every VIA makes its channel quantitative.
 				ScaleSpec type_spec;
 				type_spec.aesthetic = aesthetic;
-				type_spec.property = "type";
-				type_spec.value_json = string("\"") + transform->type + "\"";
+				if (transform->type) {
+					type_spec.property = "type";
+					type_spec.value_json = string("\"") + transform->type + "\"";
+				}
 				type_spec.via = via;
 				result.stmt.scales.push_back(std::move(type_spec));
 				if (transform->extra_property) {

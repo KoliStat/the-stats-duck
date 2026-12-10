@@ -152,7 +152,9 @@ that has been written down than to re-derive it.
   (#98). Four findings: the `=>` arrow is one token or three depending on the
   DuckDB line, Vega-Lite drops a scale type that does not fit the field's
   type, Vega-Lite bins in data units where upstream bins in transformed units,
-  and `symlog` is only close to upstream's pseudo-log curves.
+  and `symlog` is only close to upstream's pseudo-log curves. Added later:
+  `VIA linear` writes no scale type, because an explicit one turns a binned
+  color into a gradient, and the last `VIA` of a channel decides.
 
 - [`2026-11-duckdb2-vector-sizes.md`](2026-11-duckdb2-vector-sizes.md) —
   seven table functions set a chunk's row count and left its vectors at size
