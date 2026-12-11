@@ -130,6 +130,21 @@ that name is preserved across releases for backward compatibility.
 
 ### Fixed
 
+- **`VISUALIZE` gives a channel the type of its column** (#39). A text column
+  on `x`, `y`, `size`, `opacity` or `linewidth` was written as quantitative. It
+  has no numeric extent, so a boxplot by a text column came out empty unless
+  the mapping said `:nominal`. Now a `VARCHAR`, `BOOLEAN`, `ENUM` or `UUID`
+  column is nominal, and a `DATE` or `TIMESTAMP` column is temporal. A number
+  keeps the default of the channel. A `:type` suffix decides as before, and a
+  type that a mark chooses stays, such as the ordinal `x` of a bar. To read the
+  types, `VISUALIZE` binds each layer SQL once, on the connection of the
+  statement. It reads no rows. When the layer SQL does not bind, the channels
+  keep their defaults and the statement still returns its spec. Drawn in Vega
+  5.33.1 through Vega-Lite 5.23.0, the boxplot of the report has 0 marks
+  before and 8 after, and a line over a date column has 0 of its 8 points
+  before and 8 after. One case stays as it was: a `regression` or a
+  `STAT smooth` over a date column fits nothing when the client passes the
+  dates as text.
 - **An XPT file with several datasets gives the rows of the first one** (#111).
   `read_stat` went on after them and returned rows made of the bytes of the next
   dataset: 98 rows instead of 10 for a small file. ReadStat has the same fault
