@@ -30,7 +30,7 @@ statistician without leaving SQL. The current release covers four areas:
 - **Hypothesis tests** — parametric and non-parametric, with effect sizes and
   confidence intervals returned alongside the test statistic.
 - **Visualizations (VISUALIZE)** — `VISUALIZE … FROM <table> DRAW <mark>`, a
-  Posit-published Grammar-of-Graphics SQL dialect compiled to Vega-Lite v5.
+  Posit-published Grammar-of-Graphics SQL dialect compiled to Vega-Lite v6.
   No server-side rendering: the extension emits a spec + per-layer SQL, and
   the client (browser, notebook, …) runs the SQL and feeds the rows to vega.
 - **Statistical file I/O** — readers and writers for SAS, SPSS, and Stata
@@ -1000,7 +1000,7 @@ position and are excluded from `n`.
 ### Visualizations (VISUALIZE parser extension)
 
 A Grammar-of-Graphics SQL dialect: `VISUALIZE` returns a single row with two
-columns — `spec` (a complete Vega-Lite v5 JSON spec) and `layer_sqls` (a
+columns — `spec` (a complete Vega-Lite v6 JSON spec) and `layer_sqls` (a
 `MAP(VARCHAR, VARCHAR)` of named SQL strings, one per layer). The client
 runs each layer's SQL and feeds the rows to vega-embed via the `datasets` API.
 
@@ -1076,12 +1076,24 @@ Upstream ggsql's channel names are accepted as aliases: `colour` for `color`,
 `label` for `text`, `xmin`/`xmax` for `x`/`x2`, `ymin`/`ymax` for `y`/`y2`,
 `xend`/`yend` for `x2`/`y2`. The layer SQL and the spec carry our name.
 
+**Channel types:** a channel that is quantitative by default (`x`, `y`, `size`,
+`opacity`, `linewidth`) follows the SQL type of its column. A `VARCHAR`,
+`BOOLEAN`, `ENUM` or `UUID` column is nominal, and a `DATE` or `TIMESTAMP`
+column is temporal. `VISUALIZE` binds the layer SQL to read the types and reads
+no rows. See [docs/visualize.md](docs/visualize.md#channel-types).
+
 **Type overrides:** append `:quantitative`, `:ordinal`, `:nominal`, or
 `:temporal` to an aesthetic to force its Vega-Lite type
 (e.g. `year AS color:ordinal`).
 
 **Axis labels:** `SCALE x LABEL 'Bill length (mm)'` injects an `axis.title` into
 the channel; pairs with `TO` / `ZERO` / `DOMAIN` on the same channel.
+
+**Header titles:** a facet header takes its source expression as the title.
+`FACET BY species` gives the header `species`, and a violin of
+`species AS x` gives `species` above its columns. `SCALE x LABEL '<text>'`
+renames the header of a violin, and `SCALE facet LABEL '<text>'` the header
+of `FACET BY` (`facet2` for the second expression of a grid).
 
 **Titles:** `TITLE 'Plot title' [SUBTITLE 'Plot subtitle']` appears once per
 spec, after `SCALE` clauses. Always emitted as a Vega-Lite `TitleParams` object

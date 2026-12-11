@@ -69,6 +69,31 @@ that name is preserved across releases for backward compatibility.
 
 ### Changed
 
+- **`VISUALIZE` names the Vega-Lite v6 schema** (#40). The `$schema` member of
+  a spec was `https://vega.github.io/schema/vega-lite/v5.json`. It is now
+  `.../v6.json`. Nothing else in a spec changes. A client on Vega-Lite 6 no
+  longer gets the vega-embed warning "The input spec uses Vega-Lite v5, but
+  the current version of Vega-Lite is v6". A client on Vega-Lite 5 now gets
+  that warning the other way round, once for each chart, and its charts are
+  drawn as before. Checked with Vega-Lite 5.23.0 on Vega 5.33.1 and Vega-Lite
+  6.5.0 on Vega 6.4.2: the 134 distinct specs that the tests expect compile in
+  both with the same warnings, and the 34 chart statements of
+  `docs/visualize.md` that run on its table draw the same count of marks in
+  both. Vega-Lite 6 makes an axis that is not discrete 300 pixels long by
+  default, where Vega-Lite 5 makes it 200. That comes with the library and not
+  with the spec, which sets no size.
+- **A facet header names what it shows** (#48). Vega-Lite gave a header the
+  field name as its title, and the field name is the alias of the layer SQL:
+  `x` above the columns of a violin, and `facet` for `FACET BY`. A header now
+  takes the source expression as its title: `species` for `species AS x` on a
+  violin, and `species` for `FACET BY species`. An expression is written as
+  the statement has it, and a quoted identifier loses its quotes.
+  `SCALE x LABEL '<text>'` on a violin now names the header. It used to add a
+  second `axis` member to the density axis of the violin, which is hidden.
+  The other `SCALE x` options are no longer written to that axis.
+  `SCALE facet LABEL '<text>'` names the header of `FACET BY`, and
+  `SCALE facet2 LABEL` the header of the second expression. These two clauses
+  had no effect before.
 - **ReadStat is updated from February to November 2026** (#111, `05cadd8` to
   `0fc1b47`). Rows that were deleted in SAS are no longer returned: SAS marks a
   deleted row and leaves its bytes in the file. Long strings in Stata files that
@@ -130,6 +155,21 @@ that name is preserved across releases for backward compatibility.
 
 ### Fixed
 
+- **`VISUALIZE` gives a channel the type of its column** (#39). A text column
+  on `x`, `y`, `size`, `opacity` or `linewidth` was written as quantitative. It
+  has no numeric extent, so a boxplot by a text column came out empty unless
+  the mapping said `:nominal`. Now a `VARCHAR`, `BOOLEAN`, `ENUM` or `UUID`
+  column is nominal, and a `DATE` or `TIMESTAMP` column is temporal. A number
+  keeps the default of the channel. A `:type` suffix decides as before, and a
+  type that a mark chooses stays, such as the ordinal `x` of a bar. To read the
+  types, `VISUALIZE` binds each layer SQL once, on the connection of the
+  statement. It reads no rows. When the layer SQL does not bind, the channels
+  keep their defaults and the statement still returns its spec. Drawn in Vega
+  5.33.1 through Vega-Lite 5.23.0, the boxplot of the report has 0 marks
+  before and 8 after, and a line over a date column has 0 of its 8 points
+  before and 8 after. One case stays as it was: a `regression` or a
+  `STAT smooth` over a date column fits nothing when the client passes the
+  dates as text.
 - **An XPT file with several datasets gives the rows of the first one** (#111).
   `read_stat` went on after them and returned rows made of the bytes of the next
   dataset: 98 rows instead of 10 for a small file. ReadStat has the same fault

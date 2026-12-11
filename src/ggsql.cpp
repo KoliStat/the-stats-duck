@@ -3,6 +3,7 @@
 #include "ggsql_grammar.hpp"
 #include "ggsql_marks_internal.hpp"
 
+#include "duckdb/common/error_data.hpp"
 #include "duckdb/common/exception.hpp"
 #include "duckdb_compat.hpp"
 #include "duckdb/common/insertion_order_preserving_map.hpp"
@@ -13,7 +14,9 @@
 #include "duckdb/main/config.hpp"
 #include "duckdb/main/database.hpp"
 #include "duckdb/main/extension/extension_loader.hpp"
+#include "duckdb/parser/parser.hpp"
 #include "duckdb/parser/parser_extension.hpp"
+#include "duckdb/planner/binder.hpp"
 
 // DuckDB v1.5.x moved parser-extension registration from
 // DBConfig::parser_extensions to the ExtensionCallbackManager. Feature-detect
@@ -144,6 +147,87 @@ bool Has2DFacet(const VisualizeStatement &stmt) {
 	return false;
 }
 
+// A mark may show an aesthetic as a facet channel of its own instead of as the
+// channel of that name. The violin does: its x is a `column` facet, and its
+// "x" channel is the density axis, which it hides. Returns the position of the
+// opening brace of that facet channel in the layer body, or npos.
+size_t FindFacetChannel(const string &layer_body, const string &aesthetic) {
+	static const char *const kFacetChannels[] = {"column", "row", "facet"};
+	for (const char *facet_channel : kFacetChannels) {
+		string needle = string("\"") + facet_channel + "\":{\"field\":\"" + aesthetic + "\"";
+		size_t pos = layer_body.find(needle);
+		if (pos != string::npos) {
+			return layer_body.find('{', pos);
+		}
+	}
+	return string::npos;
+}
+
+// The default title of a header: the source expression of the aesthetic, as
+// the statement has it (#48). Vega-Lite would take the field name, which is
+// the alias of the layer SQL ("x", "facet"). An expression that is one quoted
+// identifier is written without its quotes.
+string SourceTitle(const VisualizeStatement &stmt, const string &aesthetic) {
+	for (const auto &a : stmt.aesthetics) {
+		if (!StringUtil::CIEquals(a.aesthetic, aesthetic)) {
+			continue;
+		}
+		const string &expr = a.expression;
+		if (expr.size() < 2 || expr.front() != '"' || expr.back() != '"') {
+			return expr;
+		}
+		string name;
+		for (size_t i = 1; i + 1 < expr.size(); i++) {
+			if (expr[i] == '"') {
+				if (i + 2 < expr.size() && expr[i + 1] == '"') {
+					i++; // "" inside a quoted identifier is one quote
+				} else {
+					return expr; // the quote ends the identifier: more text follows
+				}
+			}
+			name += expr[i];
+		}
+		return name;
+	}
+	return "";
+}
+
+// The title of the header that shows an aesthetic, as a JSON string: the last
+// LABEL of the aesthetic, or else its source expression.
+string HeaderTitleJson(const VisualizeStatement &stmt, const string &aesthetic) {
+	string title_json = "\"" + JsonEscape(SourceTitle(stmt, aesthetic)) + "\"";
+	for (const auto &scale : stmt.scales) {
+		if (scale.sub_object == "axis" && scale.property == "title" &&
+		    StringUtil::CIEquals(scale.aesthetic, aesthetic)) {
+			title_json = scale.value_json;
+		}
+	}
+	return title_json;
+}
+
+// `,"title":<title>` for the header of a FACET BY aesthetic ("facet", "facet2").
+string FacetTitleMember(const VisualizeStatement &stmt, const string &aesthetic) {
+	return ",\"title\":" + HeaderTitleJson(stmt, aesthetic);
+}
+
+// Give a title to each facet channel that a mark wrote for an aesthetic. This
+// pass runs last. A title is free text, and the passes before this one find
+// the end of a channel object by its first '}'.
+string ApplyHeaderTitles(string layer_body, const VisualizeStatement &stmt) {
+	for (const auto &a : stmt.aesthetics) {
+		size_t open_brace = FindFacetChannel(layer_body, a.aesthetic);
+		if (open_brace == string::npos) {
+			continue;
+		}
+		size_t close_brace = layer_body.find('}', open_brace + 1);
+		if (close_brace == string::npos) {
+			continue;
+		}
+		layer_body.insert(close_brace, ",\"title\":" + HeaderTitleJson(stmt, a.aesthetic));
+	}
+	return layer_body;
+}
+
 // Inject channel sub-objects (e.g. `,"scale":{...}` for TO/ZERO/DOMAIN,
 // `,"axis":{...}` for LABEL) into each encoding channel that has at least one
 // matching ScaleSpec. Relies on the current encoding format using only
@@ -191,6 +275,13 @@ string ApplyScales(string layer_body, const vector<ScaleSpec> &scales) {
 		}
 	}
 	for (const auto &channel : channel_order) {
+		if (FindFacetChannel(layer_body, channel) != string::npos) {
+			// The mark shows this aesthetic as a facet header (a violin's x). A
+			// header has no scale and no axis, and the channel of that name is
+			// not the aesthetic. ApplyHeaderTitles writes the LABEL. The other
+			// options do not apply.
+			continue;
+		}
 		// The clause names the aesthetic; the encoding key is the Vega-Lite
 		// channel, which differs for linewidth and linetype (#94).
 		string needle = "\"" + ggsql::VegaChannelName(channel) + "\":{";
@@ -239,6 +330,151 @@ string BuildTitleBlock(const VisualizeStatement &stmt) {
 	return out;
 }
 
+// One column of the data of a layer: its name and its SQL type.
+struct LayerColumn {
+	string name;
+	LogicalType type;
+};
+
+// The columns that a layer SQL returns. The text is bound on the connection of
+// the statement, so a temporary table and a table of the open transaction are
+// found. Nothing is run. The result is empty when the text does not bind, for
+// example when the table does not exist yet. The channels then keep their
+// defaults, and the error comes when the layer SQL is run, as it did before
+// this function existed (#39).
+vector<LayerColumn> DescribeLayerSql(ClientContext &context, const string &sql) {
+	vector<LayerColumn> columns;
+	try {
+		// The parser takes the options of the connection. On 2.0 it reads
+		// them from the context, and the 1.x accessor is private there.
+#ifdef STATS_DUCK_DUCKDB_V2
+		Parser parser(context);
+#else
+		Parser parser(context.GetParserOptions());
+#endif
+		parser.ParseQuery(sql);
+		if (parser.statements.size() != 1 || parser.statements[0]->type != StatementType::SELECT_STATEMENT) {
+			return columns;
+		}
+		auto binder = Binder::CreateBinder(context);
+		auto bound = binder->Bind(*parser.statements[0]);
+		for (idx_t i = 0; i < bound.names.size() && i < bound.types.size(); i++) {
+			columns.push_back({compat::Str(bound.names[i]), bound.types[i]});
+		}
+	} catch (const Exception &ex) {
+		// An error of the user's SQL is not ours to report here. A fault of
+		// DuckDB itself, a cancelled query and a lack of memory are.
+		switch (ErrorData(ex).Type()) {
+		case ExceptionType::INTERNAL:
+		case ExceptionType::FATAL:
+		case ExceptionType::INTERRUPT:
+		case ExceptionType::OUT_OF_MEMORY:
+			throw;
+		default:
+			columns.clear();
+			break;
+		}
+	}
+	return columns;
+}
+
+// The Vega-Lite type that fits a SQL type, or nullptr when the default of the
+// channel stands. A number keeps the default. So does a TIME: it has no date,
+// and Vega-Lite reads a temporal value as a date.
+const char *VegaTypeOfColumn(const LogicalType &type) {
+	switch (type.id()) {
+	case LogicalTypeId::VARCHAR:
+	case LogicalTypeId::BOOLEAN:
+	case LogicalTypeId::ENUM:
+	case LogicalTypeId::UUID:
+		return "nominal";
+	case LogicalTypeId::DATE:
+	case LogicalTypeId::TIMESTAMP:
+	case LogicalTypeId::TIMESTAMP_SEC:
+	case LogicalTypeId::TIMESTAMP_MS:
+	case LogicalTypeId::TIMESTAMP_NS:
+	case LogicalTypeId::TIMESTAMP_TZ:
+		return "temporal";
+	default:
+		return nullptr;
+	}
+}
+
+// The type value of the channel that holds the field key at `field_pos`. The
+// channel blocks are flat when this runs (before ApplyScales), so the first
+// '}' after the key closes the channel. Returns false when the channel has no
+// type.
+bool FindChannelType(const string &layer_body, size_t field_pos, size_t &value_start, size_t &value_end,
+                     size_t &close_brace) {
+	close_brace = layer_body.find('}', field_pos);
+	if (close_brace == string::npos) {
+		return false;
+	}
+	const string type_key = "\"type\":\"";
+	size_t type_pos = layer_body.find(type_key, field_pos);
+	if (type_pos == string::npos || type_pos >= close_brace) {
+		return false;
+	}
+	value_start = type_pos + type_key.size();
+	value_end = layer_body.find('"', value_start);
+	return value_end != string::npos && value_end < close_brace;
+}
+
+// Give each channel the type that fits the column it reads (#39). The marks
+// write "quantitative" for x, y and the other number channels without a look
+// at the data. A text column there has no numeric extent, and the chart came
+// out empty.
+//
+// Only a channel that is quantitative so far changes. A type that the mark
+// chose for another reason stays: the ordinal x of a bar, the nominal column
+// of a violin. A binned channel stays too, because Vega-Lite bins numbers.
+// The match is on the field, as in ApplyTypeOverrides, so a computed axis
+// (the `value` and `density` of a density) is never touched.
+//
+// Runs before ApplyTypeOverrides, so a `:type` suffix, a VIA and a BINNED
+// still decide.
+string ApplyColumnTypes(string layer_body, const vector<LayerColumn> &columns) {
+	for (const auto &column : columns) {
+		const char *vega_type = VegaTypeOfColumn(column.type);
+		if (!vega_type) {
+			continue;
+		}
+		const string needle = "\"field\":\"" + column.name + "\"";
+		size_t field_pos = 0;
+		while ((field_pos = layer_body.find(needle, field_pos)) != string::npos) {
+			size_t value_start, value_end, close_brace;
+			size_t next = field_pos + needle.size();
+			if (FindChannelType(layer_body, field_pos, value_start, value_end, close_brace) &&
+			    layer_body.compare(value_start, value_end - value_start, "quantitative") == 0) {
+				size_t open_brace = layer_body.rfind('{', field_pos);
+				bool binned = open_brace != string::npos &&
+				              layer_body.substr(open_brace, close_brace - open_brace).find("\"bin\":") != string::npos;
+				if (!binned) {
+					layer_body.replace(value_start, value_end - value_start, vega_type);
+				}
+			}
+			field_pos = next;
+		}
+	}
+	return layer_body;
+}
+
+// The columns of each layer SQL of one statement. Layers often share their
+// SQL (a boxplot with its points), and each text is bound once.
+struct LayerColumnCache {
+	vector<pair<string, vector<LayerColumn>>> entries;
+
+	vector<LayerColumn> Get(ClientContext &context, const string &sql) {
+		for (const auto &entry : entries) {
+			if (entry.first == sql) {
+				return entry.second;
+			}
+		}
+		entries.emplace_back(sql, DescribeLayerSql(context, sql));
+		return entries.back().second;
+	}
+};
+
 // Replace the rendered "type":"..." with the user's override, targeting the
 // channel whose "field" is the aesthetic — not the channel that happens to
 // share its name. The two differ in transform marks: violin renders the x
@@ -259,18 +495,8 @@ string ApplyTypeOverrides(string layer_body, const vector<TypeOverride> &overrid
 		if (field_pos == string::npos) {
 			continue; // aesthetic not rendered as a field → silently ignore
 		}
-		size_t close_brace = layer_body.find('}', field_pos);
-		if (close_brace == string::npos) {
-			continue;
-		}
-		const string type_key = "\"type\":\"";
-		size_t type_pos = layer_body.find(type_key, field_pos);
-		if (type_pos == string::npos || type_pos >= close_brace) {
-			continue;
-		}
-		size_t value_start = type_pos + type_key.size();
-		size_t value_end = layer_body.find('"', value_start);
-		if (value_end == string::npos || value_end >= close_brace) {
+		size_t value_start, value_end, close_brace;
+		if (!FindChannelType(layer_body, field_pos, value_start, value_end, close_brace)) {
 			continue;
 		}
 		layer_body.replace(value_start, value_end - value_start, ov.type);
@@ -331,6 +557,12 @@ void CheckBinnedTransforms(const VisualizeStatement &stmt) {
 	}
 }
 
+// Every spec starts with the address of the Vega-Lite JSON schema. A client
+// reads it to tell a Vega-Lite spec from a Vega spec, and vega-embed logs a
+// warning when its major version is not the major version of the Vega-Lite
+// that draws the chart. The specs are the same for v5 and v6 (#40).
+const char *const kSpecOpen = R"({"$schema":"https://vega.github.io/schema/vega-lite/v6.json",)";
+
 CompiledResult Compile(ClientContext &context, const VisualizeStatement &stmt) {
 	if (stmt.layers.empty()) {
 		throw InvalidInputException("visualize: at least one DRAW clause is required");
@@ -341,22 +573,28 @@ CompiledResult Compile(ClientContext &context, const VisualizeStatement &stmt) {
 	bool faceted = HasFacet(stmt);
 	bool faceted_2d = Has2DFacet(stmt);
 	string facet_block;
+	// A facet header takes the source expression as its title (#48).
+	const string facet_title = FacetTitleMember(stmt, "facet");
 	if (faceted_2d) {
 		// 2D grid: row × column. Vega-Lite's facet operator with both `row` and
 		// `column` sub-channels.
-		facet_block = "\"facet\":{\"row\":{\"field\":\"facet\",\"type\":\"nominal\"},"
-		              "\"column\":{\"field\":\"facet2\",\"type\":\"nominal\"}},\"spec\":";
+		facet_block = "\"facet\":{\"row\":{\"field\":\"facet\",\"type\":\"nominal\"" + facet_title +
+		              "},\"column\":{\"field\":\"facet2\",\"type\":\"nominal\"" +
+		              FacetTitleMember(stmt, "facet2") + "}},\"spec\":";
 	} else if (faceted) {
 		if (stmt.facet_layout == "rows") {
-			facet_block = "\"facet\":{\"row\":{\"field\":\"facet\",\"type\":\"nominal\"}},\"spec\":";
+			facet_block = "\"facet\":{\"row\":{\"field\":\"facet\",\"type\":\"nominal\"" + facet_title +
+			              "}},\"spec\":";
 		} else if (stmt.facet_layout == "cols") {
-			facet_block =
-			    "\"facet\":{\"column\":{\"field\":\"facet\",\"type\":\"nominal\"}},\"spec\":";
+			facet_block = "\"facet\":{\"column\":{\"field\":\"facet\",\"type\":\"nominal\"" + facet_title +
+			              "}},\"spec\":";
 		} else {
-			facet_block = "\"facet\":{\"field\":\"facet\",\"type\":\"nominal\"},\"spec\":";
+			facet_block =
+			    "\"facet\":{\"field\":\"facet\",\"type\":\"nominal\"" + facet_title + "},\"spec\":";
 		}
 	}
 	CompiledResult out;
+	LayerColumnCache layer_columns;
 
 	string title_block = BuildTitleBlock(stmt);
 
@@ -366,11 +604,14 @@ CompiledResult Compile(ClientContext &context, const VisualizeStatement &stmt) {
 		// `spec` sibling of `facet`.
 		const string layer_name = "layer_0";
 		MarkResult rendered = RenderLayer(context, stmt, stmt.layers[0], projected_sql);
+		rendered.layer_body =
+		    ApplyColumnTypes(std::move(rendered.layer_body), layer_columns.Get(context, rendered.data_sql));
 		rendered.layer_body = ApplyTypeOverrides(std::move(rendered.layer_body), type_overrides);
 		rendered.layer_body = ApplyScales(std::move(rendered.layer_body), stmt.scales);
+		rendered.layer_body = ApplyHeaderTitles(std::move(rendered.layer_body), stmt);
 
-		string spec =
-		    R"({"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":")";
+		string spec = kSpecOpen;
+		spec += R"("data":{"name":")";
 		spec += layer_name;
 		spec += R"("},)";
 		if (faceted) {
@@ -398,8 +639,11 @@ CompiledResult Compile(ClientContext &context, const VisualizeStatement &stmt) {
 		}
 		string layer_name = "layer_" + std::to_string(i);
 		MarkResult rendered = RenderLayer(context, stmt, stmt.layers[i], projected_sql);
+		rendered.layer_body =
+		    ApplyColumnTypes(std::move(rendered.layer_body), layer_columns.Get(context, rendered.data_sql));
 		rendered.layer_body = ApplyTypeOverrides(std::move(rendered.layer_body), type_overrides);
 		rendered.layer_body = ApplyScales(std::move(rendered.layer_body), stmt.scales);
+		rendered.layer_body = ApplyHeaderTitles(std::move(rendered.layer_body), stmt);
 		layer_array += R"({"data":{"name":")";
 		layer_array += layer_name;
 		layer_array += R"("},)";
@@ -409,7 +653,7 @@ CompiledResult Compile(ClientContext &context, const VisualizeStatement &stmt) {
 	}
 	layer_array += "]";
 
-	string spec = R"({"$schema":"https://vega.github.io/schema/vega-lite/v5.json",)";
+	string spec = kSpecOpen;
 	if (faceted) {
 		spec += facet_block;
 		spec += "{";

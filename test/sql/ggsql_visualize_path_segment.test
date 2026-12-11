@@ -26,32 +26,32 @@ SELECT * FROM (VALUES
 query TT
 VISUALIZE px AS x, py AS y FROM walk DRAW path
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"order":{"value":null}}}	{layer_0='SELECT px AS x, py AS y FROM walk'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"order":{"value":null}}}	{layer_0='SELECT px AS x, py AS y FROM walk'}
 
 # line sorts by x and path does not: both in one statement.
 query TT
 VISUALIZE px AS x, py AS y FROM walk DRAW line DRAW path
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","layer":[{"data":{"name":"layer_0"},"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}},{"data":{"name":"layer_1"},"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"order":{"value":null}}}]}	{layer_0='SELECT * FROM (SELECT px AS x, py AS y FROM walk) ORDER BY x', layer_1='SELECT px AS x, py AS y FROM walk'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","layer":[{"data":{"name":"layer_0"},"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}},{"data":{"name":"layer_1"},"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"order":{"value":null}}}]}	{layer_0='SELECT * FROM (SELECT px AS x, py AS y FROM walk) ORDER BY x', layer_1='SELECT px AS x, py AS y FROM walk'}
 
 # One path per color value.
 query TT
 VISUALIZE px AS x, py AS y, id AS color FROM walk DRAW path
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"color":{"field":"color","type":"nominal"},"order":{"value":null}}}	{layer_0='SELECT px AS x, py AS y, id AS color FROM walk'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"color":{"field":"color","type":"nominal"},"order":{"value":null}}}	{layer_0='SELECT px AS x, py AS y, id AS color FROM walk'}
 
 # The query decides the order: sort the source in a CTE.
 query TT
 WITH backwards AS (SELECT * FROM walk ORDER BY step DESC)
 VISUALIZE px AS x, py AS y FROM backwards DRAW path
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"order":{"value":null}}}	{layer_0='WITH backwards AS (SELECT * FROM walk ORDER BY step DESC) SELECT px AS x, py AS y FROM backwards'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"order":{"value":null}}}	{layer_0='WITH backwards AS (SELECT * FROM walk ORDER BY step DESC) SELECT px AS x, py AS y FROM backwards'}
 
 # FACET BY gives one panel per path.
 query TT
 VISUALIZE px AS x, py AS y FROM walk DRAW path FACET BY id
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"facet":{"field":"facet","type":"nominal"},"spec":{"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"order":{"value":null}}}}	{layer_0='SELECT px AS x, py AS y, id AS facet FROM walk'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"field":"facet","type":"nominal","title":"id"},"spec":{"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"order":{"value":null}}}}	{layer_0='SELECT px AS x, py AS y, id AS facet FROM walk'}
 
 # path requires x and y.
 statement error
@@ -66,13 +66,13 @@ VISUALIZE px AS x FROM walk DRAW path
 query TT
 VISUALIZE x0 AS x, y0 AS y, x1 AS x2, y1 AS y2 FROM edges DRAW segment
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"rule","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"x2":{"field":"x2","type":"quantitative"},"y2":{"field":"y2","type":"quantitative"}}}	{layer_0='SELECT x0 AS x, y0 AS y, x1 AS x2, y1 AS y2 FROM edges'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"rule","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"x2":{"field":"x2","type":"quantitative"},"y2":{"field":"y2","type":"quantitative"}}}	{layer_0='SELECT x0 AS x, y0 AS y, x1 AS x2, y1 AS y2 FROM edges'}
 
 # Upstream's spelling: xend and yend are x2 and y2, colour is color (#88).
 query TT
 VISUALISE x0 AS x, y0 AS y, x1 AS xend, y1 AS yend, kind AS colour FROM edges DRAW segment
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"rule","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"color":{"field":"color","type":"nominal"},"x2":{"field":"x2","type":"quantitative"},"y2":{"field":"y2","type":"quantitative"}}}	{layer_0='SELECT x0 AS x, y0 AS y, x1 AS x2, y1 AS y2, kind AS color FROM edges'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"rule","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"color":{"field":"color","type":"nominal"},"x2":{"field":"x2","type":"quantitative"},"y2":{"field":"y2","type":"quantitative"}}}	{layer_0='SELECT x0 AS x, y0 AS y, x1 AS x2, y1 AS y2, kind AS color FROM edges'}
 
 # segment requires all four channels. The error names the first missing one.
 statement error
@@ -89,7 +89,7 @@ VISUALIZE x0 AS x, y0 AS y FROM edges DRAW segment
 query TT
 VISUALIZE x0 AS x, y0 AS y, x1 AS x2 FROM edges DRAW rule
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"rule","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"x2":{"field":"x2","type":"quantitative"}}}	{layer_0='SELECT x0 AS x, y0 AS y, x1 AS x2 FROM edges'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"rule","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"x2":{"field":"x2","type":"quantitative"}}}	{layer_0='SELECT x0 AS x, y0 AS y, x1 AS x2 FROM edges'}
 
 # ─── registry ────────────────────────────────────────────────────────────────
 
