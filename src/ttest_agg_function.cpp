@@ -611,7 +611,7 @@ void RegisterTTest2SampAgg(ExtensionLoader &loader) {
 	                                   LogicalType::DOUBLE, LogicalType::VARCHAR},
 	                                  TTest2SampBind5));
 	statsduck::RegisterDocumented(loader, std::move(set),
-	                              "Two-sample t-test — Welch's by default, Student's pooled with "
+	                              "Two-sample t-test: Welch's by default, Student's pooled with "
 	                              "equal_var := true.",
 	                              {"column1", "column2", "equal_var", "alpha", "alternative"},
 	                              "SELECT ttest_2samp(score_a, score_b) FROM results");

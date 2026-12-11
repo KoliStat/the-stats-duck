@@ -429,8 +429,8 @@ void RegisterBinEdges(ExtensionLoader &loader) {
 	set.AddFunction(MakeBinEdges({LogicalType::DOUBLE}, BinEdgesBindNoArg));
 	set.AddFunction(MakeBinEdges({LogicalType::DOUBLE, LogicalType::VARCHAR}, BinEdgesBindMethod));
 	statsduck::RegisterDocumented(loader, std::move(set),
-	                              "Automatic histogram bin edges — sturges (default), fd, scott, sqrt, "
-	                              "rice, or auto.",
+	                              "Automatic histogram bin edges. The method is sturges (default), fd, "
+	                              "scott, sqrt, rice, or auto.",
 	                              {"x", "method"}, "SELECT bin_edges(price) FROM sales");
 }
 
