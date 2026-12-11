@@ -19,7 +19,7 @@ query TT
 WITH big AS (SELECT * FROM penguins WHERE bill_len > 40)
 VISUALIZE bill_len AS x, bill_dep AS y FROM big DRAW point
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='WITH big AS (SELECT * FROM penguins WHERE bill_len > 40) SELECT bill_len AS x, bill_dep AS y FROM big'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='WITH big AS (SELECT * FROM penguins WHERE bill_len > 40) SELECT bill_len AS x, bill_dep AS y FROM big'}
 
 # ─── Multi-CTE ──────────────────────────────────────────────────────────────
 
@@ -30,7 +30,7 @@ WITH a AS (SELECT * FROM penguins WHERE bill_len > 40),
      b AS (SELECT bill_len, bill_dep * 2 AS bill_dep FROM a)
 VISUALIZE bill_len AS x, bill_dep AS y FROM b DRAW point
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='WITH a AS (SELECT * FROM penguins WHERE bill_len > 40) , b AS (SELECT bill_len, bill_dep * 2 AS bill_dep FROM a) SELECT bill_len AS x, bill_dep AS y FROM b'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='WITH a AS (SELECT * FROM penguins WHERE bill_len > 40) , b AS (SELECT bill_len, bill_dep * 2 AS bill_dep FROM a) SELECT bill_len AS x, bill_dep AS y FROM b'}
 
 # ─── CTE + wrapping mark (line orders the projection) ───────────────────────
 
@@ -40,7 +40,7 @@ query TT
 WITH d AS (SELECT * FROM penguins WHERE species != 'Chinstrap')
 VISUALIZE bill_len AS x, bill_dep AS y FROM d DRAW line
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT * FROM (WITH d AS (SELECT * FROM penguins WHERE species != \'Chinstrap\') SELECT bill_len AS x, bill_dep AS y FROM d) ORDER BY x'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT * FROM (WITH d AS (SELECT * FROM penguins WHERE species != \'Chinstrap\') SELECT bill_len AS x, bill_dep AS y FROM d) ORDER BY x'}
 
 # ─── CTE + FACET + SCALE + TITLE (full composition) ─────────────────────────
 
@@ -53,7 +53,7 @@ FACET BY species
 SCALE color TO viridis
 TITLE 'CTE composition test'
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"facet":{"field":"facet","type":"nominal"},"spec":{"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"color":{"field":"color","type":"nominal","scale":{"scheme":"viridis"}}}},"title":{"text":"CTE composition test"}}	{layer_0='WITH d AS (SELECT * FROM penguins) SELECT bill_len AS x, bill_dep AS y, species AS color, species AS facet FROM d'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"field":"facet","type":"nominal"},"spec":{"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"color":{"field":"color","type":"nominal","scale":{"scheme":"viridis"}}}},"title":{"text":"CTE composition test"}}	{layer_0='WITH d AS (SELECT * FROM penguins) SELECT bill_len AS x, bill_dep AS y, species AS color, species AS facet FROM d'}
 
 # ─── Leading comments are skipped ───────────────────────────────────────────
 
@@ -63,7 +63,7 @@ query TT
 WITH big AS (SELECT * FROM penguins WHERE bill_len > 40)
 VISUALIZE bill_len AS x, bill_dep AS y FROM big DRAW point
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='WITH big AS (SELECT * FROM penguins WHERE bill_len > 40) SELECT bill_len AS x, bill_dep AS y FROM big'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='WITH big AS (SELECT * FROM penguins WHERE bill_len > 40) SELECT bill_len AS x, bill_dep AS y FROM big'}
 
 # Line comment before WITH (the common case when annotating a query).
 query TT
@@ -71,7 +71,7 @@ query TT
 WITH big AS (SELECT * FROM penguins WHERE bill_len > 40)
 VISUALIZE bill_len AS x, bill_dep AS y FROM big DRAW point
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='WITH big AS (SELECT * FROM penguins WHERE bill_len > 40) SELECT bill_len AS x, bill_dep AS y FROM big'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='WITH big AS (SELECT * FROM penguins WHERE bill_len > 40) SELECT bill_len AS x, bill_dep AS y FROM big'}
 
 # ─── Fall-through: plain WITH … SELECT … still works ───────────────────────
 
