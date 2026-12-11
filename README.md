@@ -1089,6 +1089,12 @@ no rows. See [docs/visualize.md](docs/visualize.md#channel-types).
 **Axis labels:** `SCALE x LABEL 'Bill length (mm)'` injects an `axis.title` into
 the channel; pairs with `TO` / `ZERO` / `DOMAIN` on the same channel.
 
+**Header titles:** a facet header takes its source expression as the title.
+`FACET BY species` gives the header `species`, and a violin of
+`species AS x` gives `species` above its columns. `SCALE x LABEL '<text>'`
+renames the header of a violin, and `SCALE facet LABEL '<text>'` the header
+of `FACET BY` (`facet2` for the second expression of a grid).
+
 **Titles:** `TITLE 'Plot title' [SUBTITLE 'Plot subtitle']` appears once per
 spec, after `SCALE` clauses. Always emitted as a Vega-Lite `TitleParams` object
 so a subtitle can be added without reshaping consumer code.

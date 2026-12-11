@@ -1,0 +1,173 @@
+# name: test/sql/ggsql_visualize_header_titles.test
+# description: A facet header takes its title from the source expression (#48)
+# group: [stats_duck]
+
+require stats_duck
+
+statement ok
+CREATE TABLE samples AS SELECT * FROM (VALUES
+    ('a', 'u', 1.0), ('a', 'v', 2.0), ('a', 'u', 3.0), ('a', 'v', 4.0),
+    ('b', 'u', 2.0), ('b', 'v', 3.0), ('b', 'u', 4.0), ('b', 'v', 6.0)
+) AS t(group_id, site, value);
+
+# A violin shows its x aesthetic as a column facet. The header takes the source
+# expression of x as its title. It was the alias, "x".
+query TT
+VISUALIZE group_id AS x, value AS y FROM samples DRAW violin
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"transform":[{"density":"y","groupby":["x"]}],"mark":{"type":"area","orient":"horizontal"},"encoding":{"y":{"field":"value","type":"quantitative"},"x":{"field":"density","type":"quantitative","stack":"center","impute":null,"axis":null},"column":{"field":"x","type":"nominal","title":"group_id"}}}	{layer_0='SELECT group_id AS x, value AS y FROM samples'}
+
+# An expression is written as the statement has it.
+query TT
+VISUALIZE upper(group_id) AS x, value AS y FROM samples DRAW violin
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"transform":[{"density":"y","groupby":["x"]}],"mark":{"type":"area","orient":"horizontal"},"encoding":{"y":{"field":"value","type":"quantitative"},"x":{"field":"density","type":"quantitative","stack":"center","impute":null,"axis":null},"column":{"field":"x","type":"nominal","title":"upper(group_id)"}}}	{layer_0='SELECT upper(group_id) AS x, value AS y FROM samples'}
+
+# A quoted identifier loses its quotes.
+query TT
+WITH s AS (SELECT group_id AS "group id", value FROM samples) VISUALIZE "group id" AS x, value AS y FROM s DRAW violin
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"transform":[{"density":"y","groupby":["x"]}],"mark":{"type":"area","orient":"horizontal"},"encoding":{"y":{"field":"value","type":"quantitative"},"x":{"field":"density","type":"quantitative","stack":"center","impute":null,"axis":null},"column":{"field":"x","type":"nominal","title":"group id"}}}	{layer_0='WITH s AS (SELECT group_id AS "group id", value FROM samples) SELECT "group id" AS x, value AS y FROM s'}
+
+# A quote inside a quoted identifier is written once.
+query TT
+WITH s AS (SELECT group_id AS "the ""id""", value FROM samples) VISUALIZE "the ""id""" AS x, value AS y FROM s DRAW violin
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"transform":[{"density":"y","groupby":["x"]}],"mark":{"type":"area","orient":"horizontal"},"encoding":{"y":{"field":"value","type":"quantitative"},"x":{"field":"density","type":"quantitative","stack":"center","impute":null,"axis":null},"column":{"field":"x","type":"nominal","title":"the \"id\""}}}	{layer_0='WITH s AS (SELECT group_id AS "the ""id""", value FROM samples) SELECT "the ""id""" AS x, value AS y FROM s'}
+
+# The title is a JSON string: a quote in the expression is escaped, and a brace
+# in it does not end the channel object.
+query TT
+VISUALIZE group_id || '"}' AS x, value AS y FROM samples DRAW violin
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"transform":[{"density":"y","groupby":["x"]}],"mark":{"type":"area","orient":"horizontal"},"encoding":{"y":{"field":"value","type":"quantitative"},"x":{"field":"density","type":"quantitative","stack":"center","impute":null,"axis":null},"column":{"field":"x","type":"nominal","title":"group_id || '\"}'"}}}	{layer_0='SELECT group_id || \'"}\' AS x, value AS y FROM samples'}
+
+# A type suffix is not part of the title.
+query TT
+VISUALIZE group_id AS x:ordinal, value AS y FROM samples DRAW violin
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"transform":[{"density":"y","groupby":["x"]}],"mark":{"type":"area","orient":"horizontal"},"encoding":{"y":{"field":"value","type":"quantitative"},"x":{"field":"density","type":"quantitative","stack":"center","impute":null,"axis":null},"column":{"field":"x","type":"ordinal","title":"group_id"}}}	{layer_0='SELECT group_id AS x, value AS y FROM samples'}
+
+# The other channels follow the column facet as before.
+query TT
+VISUALIZE group_id AS x, value AS y, group_id AS color FROM samples DRAW violin
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"transform":[{"density":"y","groupby":["x"]}],"mark":{"type":"area","orient":"horizontal"},"encoding":{"y":{"field":"value","type":"quantitative"},"x":{"field":"density","type":"quantitative","stack":"center","impute":null,"axis":null},"column":{"field":"x","type":"nominal","title":"group_id"},"color":{"field":"color","type":"nominal"}}}	{layer_0='SELECT group_id AS x, value AS y, group_id AS color FROM samples'}
+
+# SCALE x LABEL names the header. It used to add a second "axis" member to the
+# density axis, which the violin hides.
+query TT
+VISUALIZE group_id AS x, value AS y FROM samples DRAW violin SCALE x LABEL 'Group'
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"transform":[{"density":"y","groupby":["x"]}],"mark":{"type":"area","orient":"horizontal"},"encoding":{"y":{"field":"value","type":"quantitative"},"x":{"field":"density","type":"quantitative","stack":"center","impute":null,"axis":null},"column":{"field":"x","type":"nominal","title":"Group"}}}	{layer_0='SELECT group_id AS x, value AS y FROM samples'}
+
+# The label text is a JSON string too.
+query TT
+VISUALIZE group_id AS x, value AS y FROM samples DRAW violin SCALE x LABEL 'The "group" {id}'
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"transform":[{"density":"y","groupby":["x"]}],"mark":{"type":"area","orient":"horizontal"},"encoding":{"y":{"field":"value","type":"quantitative"},"x":{"field":"density","type":"quantitative","stack":"center","impute":null,"axis":null},"column":{"field":"x","type":"nominal","title":"The \"group\" {id}"}}}	{layer_0='SELECT group_id AS x, value AS y FROM samples'}
+
+# The last LABEL of x decides.
+query TT
+VISUALIZE group_id AS x, value AS y FROM samples DRAW violin SCALE x LABEL 'First' SCALE x LABEL 'Second'
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"transform":[{"density":"y","groupby":["x"]}],"mark":{"type":"area","orient":"horizontal"},"encoding":{"y":{"field":"value","type":"quantitative"},"x":{"field":"density","type":"quantitative","stack":"center","impute":null,"axis":null},"column":{"field":"x","type":"nominal","title":"Second"}}}	{layer_0='SELECT group_id AS x, value AS y FROM samples'}
+
+# SCALE y LABEL names the value axis, as before.
+query TT
+VISUALIZE group_id AS x, value AS y FROM samples DRAW violin SCALE y LABEL 'Value'
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"transform":[{"density":"y","groupby":["x"]}],"mark":{"type":"area","orient":"horizontal"},"encoding":{"y":{"field":"value","type":"quantitative","axis":{"title":"Value"}},"x":{"field":"density","type":"quantitative","stack":"center","impute":null,"axis":null},"column":{"field":"x","type":"nominal","title":"group_id"}}}	{layer_0='SELECT group_id AS x, value AS y FROM samples'}
+
+# The other SCALE options of x have no place on a header. They are ignored, and
+# the density axis stays as the violin wrote it.
+query TT
+VISUALIZE group_id AS x, value AS y FROM samples DRAW violin SCALE x ZERO false SCALE x TO viridis SCALE x DOMAIN 0 1
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"transform":[{"density":"y","groupby":["x"]}],"mark":{"type":"area","orient":"horizontal"},"encoding":{"y":{"field":"value","type":"quantitative"},"x":{"field":"density","type":"quantitative","stack":"center","impute":null,"axis":null},"column":{"field":"x","type":"nominal","title":"group_id"}}}	{layer_0='SELECT group_id AS x, value AS y FROM samples'}
+
+# A LABEL of x on another mark is an axis title, as before.
+query TT
+VISUALIZE group_id AS x, value AS y FROM samples DRAW boxplot SCALE x LABEL 'Group'
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"boxplot","encoding":{"x":{"field":"x","type":"nominal","axis":{"title":"Group"}},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT group_id AS x, value AS y FROM samples'}
+
+# FACET BY: the header takes the source expression. It was the alias, "facet".
+query TT
+VISUALIZE value AS x, value AS y FROM samples DRAW point FACET BY group_id
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"field":"facet","type":"nominal","title":"group_id"},"spec":{"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}}	{layer_0='SELECT value AS x, value AS y, group_id AS facet FROM samples'}
+
+query TT
+VISUALIZE value AS x, value AS y FROM samples DRAW point FACET BY group_id ROWS
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"row":{"field":"facet","type":"nominal","title":"group_id"}},"spec":{"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}}	{layer_0='SELECT value AS x, value AS y, group_id AS facet FROM samples'}
+
+query TT
+VISUALIZE value AS x, value AS y FROM samples DRAW point FACET BY group_id COLS
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"column":{"field":"facet","type":"nominal","title":"group_id"}},"spec":{"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}}	{layer_0='SELECT value AS x, value AS y, group_id AS facet FROM samples'}
+
+# Two facets: each header has its own title.
+query TT
+VISUALIZE value AS x, value AS y FROM samples DRAW point FACET BY group_id, site
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"row":{"field":"facet","type":"nominal","title":"group_id"},"column":{"field":"facet2","type":"nominal","title":"site"}},"spec":{"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}}	{layer_0='SELECT value AS x, value AS y, group_id AS facet, site AS facet2 FROM samples'}
+
+# An expression and a quoted identifier, as for the violin.
+query TT
+VISUALIZE value AS x, value AS y FROM samples DRAW point FACET BY upper(group_id) || '"}'
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"field":"facet","type":"nominal","title":"upper(group_id) || '\"}'"},"spec":{"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}}	{layer_0='SELECT value AS x, value AS y, upper(group_id) || \'"}\' AS facet FROM samples'}
+
+query TT
+WITH s AS (SELECT group_id AS "group id", value FROM samples) VISUALIZE value AS x, value AS y FROM s DRAW point FACET BY "group id"
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"field":"facet","type":"nominal","title":"group id"},"spec":{"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}}	{layer_0='WITH s AS (SELECT group_id AS "group id", value FROM samples) SELECT value AS x, value AS y, "group id" AS facet FROM s'}
+
+# The facet aesthetic written as a mapping gives the same title.
+query TT
+VISUALIZE value AS x, value AS y, group_id AS facet FROM samples DRAW point
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"field":"facet","type":"nominal","title":"group_id"},"spec":{"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}}	{layer_0='SELECT value AS x, value AS y, group_id AS facet FROM samples'}
+
+# Several layers share the facet block. (Vega-Lite draws nothing for a facet over
+# several layers, with or without the title: the spec has no data at the top
+# level. See notes/engineering/2026-12-vega-lite-v6-schema.md.)
+query TT
+VISUALIZE value AS x, value AS y FROM samples DRAW point DRAW line FACET BY group_id
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","facet":{"field":"facet","type":"nominal","title":"group_id"},"spec":{"layer":[{"data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}},{"data":{"name":"layer_1"},"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}]}}	{layer_0='SELECT value AS x, value AS y, group_id AS facet FROM samples', layer_1='SELECT * FROM (SELECT value AS x, value AS y, group_id AS facet FROM samples) ORDER BY x'}
+
+# SCALE facet LABEL names a FACET BY header, as SCALE x LABEL names the header of
+# a violin. The clause had no effect before.
+query TT
+VISUALIZE value AS x, value AS y FROM samples DRAW point FACET BY group_id SCALE facet LABEL 'Group'
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"field":"facet","type":"nominal","title":"Group"},"spec":{"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}}	{layer_0='SELECT value AS x, value AS y, group_id AS facet FROM samples'}
+
+# The second facet is the aesthetic facet2.
+query TT
+VISUALIZE value AS x, value AS y FROM samples DRAW point FACET BY group_id, site SCALE facet2 LABEL 'Site' SCALE facet LABEL 'Group'
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"row":{"field":"facet","type":"nominal","title":"Group"},"column":{"field":"facet2","type":"nominal","title":"Site"}},"spec":{"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}}	{layer_0='SELECT value AS x, value AS y, group_id AS facet, site AS facet2 FROM samples'}
+
+# The other SCALE options have no place on a FACET BY header either.
+query TT
+VISUALIZE value AS x, value AS y FROM samples DRAW point FACET BY group_id SCALE facet TO viridis SCALE facet ZERO false
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"field":"facet","type":"nominal","title":"group_id"},"spec":{"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}}	{layer_0='SELECT value AS x, value AS y, group_id AS facet FROM samples'}
+
+# A violin inside a row facet has both titles. (Vega-Lite draws one row for all
+# facet values here, with or without the titles: the density transform groups
+# by x and drops the facet field.)
+query TT
+VISUALIZE group_id AS x, value AS y FROM samples DRAW violin FACET BY site ROWS
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"row":{"field":"facet","type":"nominal","title":"site"}},"spec":{"transform":[{"density":"y","groupby":["x"]}],"mark":{"type":"area","orient":"horizontal"},"encoding":{"y":{"field":"value","type":"quantitative"},"x":{"field":"density","type":"quantitative","stack":"center","impute":null,"axis":null},"column":{"field":"x","type":"nominal","title":"group_id"}}}}	{layer_0='SELECT group_id AS x, value AS y, site AS facet FROM samples'}
+
+# The chart title is a separate member.
+query TT
+VISUALIZE group_id AS x, value AS y FROM samples DRAW violin TITLE 'By group'
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"transform":[{"density":"y","groupby":["x"]}],"mark":{"type":"area","orient":"horizontal"},"encoding":{"y":{"field":"value","type":"quantitative"},"x":{"field":"density","type":"quantitative","stack":"center","impute":null,"axis":null},"column":{"field":"x","type":"nominal","title":"group_id"}},"title":{"text":"By group"}}	{layer_0='SELECT group_id AS x, value AS y FROM samples'}

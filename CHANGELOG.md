@@ -82,6 +82,18 @@ that name is preserved across releases for backward compatibility.
   both. Vega-Lite 6 makes an axis that is not discrete 300 pixels long by
   default, where Vega-Lite 5 makes it 200. That comes with the library and not
   with the spec, which sets no size.
+- **A facet header names what it shows** (#48). Vega-Lite gave a header the
+  field name as its title, and the field name is the alias of the layer SQL:
+  `x` above the columns of a violin, and `facet` for `FACET BY`. A header now
+  takes the source expression as its title: `species` for `species AS x` on a
+  violin, and `species` for `FACET BY species`. An expression is written as
+  the statement has it, and a quoted identifier loses its quotes.
+  `SCALE x LABEL '<text>'` on a violin now names the header. It used to add a
+  second `axis` member to the density axis of the violin, which is hidden.
+  The other `SCALE x` options are no longer written to that axis.
+  `SCALE facet LABEL '<text>'` names the header of `FACET BY`, and
+  `SCALE facet2 LABEL` the header of the second expression. These two clauses
+  had no effect before.
 - **ReadStat is updated from February to November 2026** (#111, `05cadd8` to
   `0fc1b47`). Rows that were deleted in SAS are no longer returned: SAS marks a
   deleted row and leaves its bytes in the file. Long strings in Stata files that
