@@ -7,6 +7,9 @@
 //   Prereq:  build the extension (`make wasm_eh`), then `npm install` in this dir.
 //   Run:     node verify.cjs   ->   per-call PASS/FAIL matrix + "PROBE_DONE".
 //
+// The run prints the version that the extension reports. With STATS_DUCK_VERSION
+// set, it stops with VERIFY_FAIL when the extension reports another version.
+//
 // A "t/r is not a function" FAIL means the extension imports a libc++ symbol that
 // duckdb-wasm's main module doesn't export (e.g. the std::__hash_memory regression
 // that crashed anova/chisq — see src/include/portable_string_hash.hpp and
@@ -62,6 +65,17 @@ async function q(conn, sql, label, ms = 30000) {
   await q(conn, `INSTALL stats_duck`, 'install');
   await q(conn, `LOAD stats_duck`, 'load');
   console.log('[duckdb] stats_duck INSTALL + LOAD ok');
+
+  // The version that the extension file reports. A release reports its tag, and
+  // any other build the short hash of its commit (see extension_config.cmake).
+  // When STATS_DUCK_VERSION is set, as it is for a build that names its version
+  // by hand, the file must report that version.
+  const ext = rows(await q(conn, `SELECT extension_version FROM duckdb_extensions() WHERE extension_name = 'stats_duck'`, 'version'))[0];
+  console.log(`[duckdb] stats_duck extension_version=${ext.extension_version}`);
+  const wantVersion = (process.env.STATS_DUCK_VERSION || '').trim();
+  if (wantVersion && ext.extension_version !== wantVersion) {
+    throw new Error(`the extension reports the version ${ext.extension_version}, and STATS_DUCK_VERSION is ${wantVersion}`);
+  }
 
   await q(conn, `CREATE TABLE penguins (
       body_mass_g DOUBLE, flipper_length_mm INTEGER, bill_length_mm DOUBLE,

@@ -254,6 +254,21 @@ that name is preserved across releases for backward compatibility.
 - **A SCALE channel named in two cases** (#98). `SCALE COLOR TO viridis
   SCALE color ZERO false` wrote one scale object inside another. SCALE now
   matches channel names in any case.
+- **A release reports its tag on every DuckDB version** (#49). The version of
+  a build is `extension_version` of `duckdb_extensions()`. For one release it
+  was the tag on DuckDB 2.0 and the commit hash on DuckDB 1.4 and 1.5: release
+  0.9.0 reports `v0.9.0` on DuckDB 2.0.1 and `98aa4e3` on DuckDB 1.5.6. DuckDB
+  1.x passes the tag pattern to git with quote characters around it, so no tag
+  matches. `extension_config.cmake` now finds the release tag of the commit
+  and passes it to DuckDB. A build of a commit without a release tag reports
+  the short commit hash, as before.
+  `STATS_DUCK_VERSION=v0.10.0` in the environment names the version by hand.
+  The files under `docs/` need it, because they are built before the tag
+  exists: those of 0.9.1 report `a615ad2`. `scripts/test-extension-version.sh`
+  tests the rule and the Checks workflow runs it. The wasm check in
+  `scripts/wasm-verify` prints the version that the extension reports, and it
+  stops when `STATS_DUCK_VERSION` is set and the extension reports another
+  one.
 
 ## [0.9.1-he-says-he-s-not-dead] - 2026-12-10
 

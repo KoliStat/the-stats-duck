@@ -172,6 +172,15 @@ that has been written down than to re-derive it.
   was checked on 728 public files and 3,723 cut ones, what cannot be noticed, and
   how to damage a file in SQL for a test.
 
+- [`2026-12-extension-version.md`](2026-12-extension-version.md) — release
+  0.9.0 reports the version `v0.9.0` on DuckDB 2.0 and `98aa4e3` on DuckDB
+  1.5.6 (#49). DuckDB 1.x passes the tag pattern to git with quote characters
+  around it, so it never finds a tag. The files under `docs/` are built before
+  the tag exists. Fix: `extension_config.cmake` finds the release tag of the
+  commit, and `STATS_DUCK_VERSION` names the version by hand. Why the tags of
+  the commit and not `git describe`, why an environment variable, and how to
+  read the version of an extension file.
+
 - [`2026-12-readstat-update.md`](2026-12-readstat-update.md) — ReadStat moved by 114
   commits (#111). All SQL tests passed, and 15 public SAS files had lost their
   dates, because the new version reports a format with its width. Behind it was an

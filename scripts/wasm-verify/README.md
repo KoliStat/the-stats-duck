@@ -42,6 +42,24 @@ like the original `table_one` hash regression).
 
 Any `FAIL` — especially `t is not a function` — is a real WASM ABI regression.
 
+The run also prints the version that the extension reports:
+
+```
+[duckdb] stats_duck extension_version=v0.10.0
+```
+
+A release reports its tag, and any other build the short hash of its commit.
+The files under `docs/` are built before the release tag exists, so that build
+names its version by hand. Set the same variable for the build and for this
+run, and the run stops with `VERIFY_FAIL` when the extension reports another
+version:
+
+```sh
+export STATS_DUCK_VERSION=v0.10.0
+PATH="$PWD/scripts/em-shims:$PATH" make wasm_eh
+(cd scripts/wasm-verify && node verify.cjs)
+```
+
 ## Notes
 
 - Keep `@duckdb/duckdb-wasm` pinned to the version bedevere-wise ships (currently
