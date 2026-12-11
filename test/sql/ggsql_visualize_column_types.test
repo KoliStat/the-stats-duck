@@ -1,0 +1,285 @@
+# name: test/sql/ggsql_visualize_column_types.test
+# description: #39 - the Vega-Lite type of a channel follows the SQL type of its column
+# group: [stats_duck]
+
+require stats_duck
+
+statement ok
+CREATE TABLE obs AS
+SELECT * FROM (VALUES
+    ('a', 1.5, true, DATE '2024-01-01', TIMESTAMP '2024-01-01 10:00:00', 1),
+    ('a', 2.5, false, DATE '2024-01-02', TIMESTAMP '2024-01-02 11:00:00', 2),
+    ('b', 5.0, true, DATE '2024-01-03', TIMESTAMP '2024-01-03 12:00:00', 3)
+) AS t(g, val, flag, d, ts, n);
+
+# The report of #39: a text column on x. As quantitative it has no numeric
+# extent and the boxplot is empty. It is nominal now.
+query TT
+VISUALIZE g AS x, val AS y FROM obs DRAW boxplot
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"boxplot","encoding":{"x":{"field":"x","type":"nominal"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT g AS x, val AS y FROM obs'}
+
+# The same on y, which gives a horizontal boxplot.
+query TT
+VISUALIZE val AS x, g AS y FROM obs DRAW boxplot
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"boxplot","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"nominal"}}}	{layer_0='SELECT val AS x, g AS y FROM obs'}
+
+# The statement of the report, with the source in a CTE.
+query TT
+WITH t AS (SELECT * FROM (VALUES ('a', 1), ('a', 2), ('b', 5), ('b', 9)) v(g, val)) VISUALIZE g AS x, val AS y FROM t DRAW boxplot
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"boxplot","encoding":{"x":{"field":"x","type":"nominal"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='WITH t AS (SELECT * FROM (VALUES (\'a\', 1), (\'a\', 2), (\'b\', 5), (\'b\', 9)) v(g, val)) SELECT g AS x, val AS y FROM t'}
+
+# A BOOLEAN column is nominal.
+query TT
+VISUALIZE flag AS x, val AS y FROM obs DRAW point
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"nominal"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT flag AS x, val AS y FROM obs'}
+
+# A DATE column is temporal.
+query TT
+VISUALIZE d AS x, val AS y FROM obs DRAW line
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"line","encoding":{"x":{"field":"x","type":"temporal"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT * FROM (SELECT d AS x, val AS y FROM obs) ORDER BY x'}
+
+# A TIMESTAMP column is temporal, with and without a time zone.
+query TT
+VISUALIZE ts AS x, val AS y FROM obs DRAW point
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"temporal"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT ts AS x, val AS y FROM obs'}
+
+query TT
+VISUALIZE CAST(ts AS TIMESTAMPTZ) AS x, val AS y FROM obs DRAW point
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"temporal"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT CAST(ts AS TIMESTAMPTZ) AS x, val AS y FROM obs'}
+
+# A TIME has no date, so Vega-Lite cannot read it as temporal. It stays as it is.
+query TT
+VISUALIZE CAST(ts AS TIME) AS x, val AS y FROM obs DRAW point
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT CAST(ts AS TIME) AS x, val AS y FROM obs'}
+
+# Numeric columns keep the default of the channel: INTEGER and DECIMAL here.
+query TT
+VISUALIZE n AS x, val AS y FROM obs DRAW point
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT n AS x, val AS y FROM obs'}
+
+# HUGEINT and DOUBLE.
+query TT
+VISUALIZE CAST(n AS HUGEINT) AS x, CAST(val AS DOUBLE) AS y FROM obs DRAW point
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT CAST(n AS HUGEINT) AS x, CAST(val AS DOUBLE) AS y FROM obs'}
+
+# A numeric column on color keeps the default of the channel, which is nominal.
+query TT
+VISUALIZE n AS x, val AS y, n AS color FROM obs DRAW point
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"color":{"field":"color","type":"nominal"}}}	{layer_0='SELECT n AS x, val AS y, n AS color FROM obs'}
+
+# The type of an expression counts, not the type of the column inside it.
+query TT
+VISUALIZE upper(g) AS x, val AS y FROM obs DRAW boxplot
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"boxplot","encoding":{"x":{"field":"x","type":"nominal"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT upper(g) AS x, val AS y FROM obs'}
+
+query TT
+VISUALIZE val > 2 AS x, n AS y FROM obs DRAW boxplot
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"boxplot","encoding":{"x":{"field":"x","type":"nominal"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT val > 2 AS x, n AS y FROM obs'}
+
+query TT
+VISUALIZE length(g) AS x, val AS y FROM obs DRAW point
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT length(g) AS x, val AS y FROM obs'}
+
+# The other channels that are quantitative by default follow the column too.
+query TT
+VISUALIZE n AS x, val AS y, g AS size FROM obs DRAW point
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"size":{"field":"size","type":"nominal"}}}	{layer_0='SELECT n AS x, val AS y, g AS size FROM obs'}
+
+query TT
+VISUALIZE d AS x, val AS y, g AS linewidth FROM obs DRAW line
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"line","encoding":{"x":{"field":"x","type":"temporal"},"y":{"field":"y","type":"quantitative"},"strokeWidth":{"field":"linewidth","type":"nominal"}}}	{layer_0='SELECT * FROM (SELECT d AS x, val AS y, g AS linewidth FROM obs) ORDER BY x'}
+
+# A heatmap makes its color quantitative. A text column on color is nominal.
+query TT
+VISUALIZE g AS x, flag AS y, g AS color FROM obs DRAW heatmap
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"rect","encoding":{"x":{"field":"x","type":"ordinal"},"y":{"field":"y","type":"ordinal"},"color":{"field":"color","type":"nominal"}}}	{layer_0='SELECT g AS x, flag AS y, g AS color FROM obs'}
+
+# A type that the mark chose and that is not quantitative stays: the x of a
+# bar is ordinal for a text column and for a date.
+query TT
+VISUALIZE g AS x, val AS y FROM obs DRAW bar
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"bar","encoding":{"x":{"field":"x","type":"ordinal"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT x, SUM(y) AS y FROM (SELECT g AS x, val AS y FROM obs) GROUP BY x ORDER BY x'}
+
+query TT
+VISUALIZE d AS x, val AS y FROM obs DRAW bar
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"bar","encoding":{"x":{"field":"x","type":"ordinal"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT x, SUM(y) AS y FROM (SELECT d AS x, val AS y FROM obs) GROUP BY x ORDER BY x'}
+
+# The suffix of the statement decides before the column does.
+query TT
+VISUALIZE g AS x:ordinal, val AS y FROM obs DRAW boxplot
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"boxplot","encoding":{"x":{"field":"x","type":"ordinal"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT g AS x, val AS y FROM obs'}
+
+query TT
+VISUALIZE g AS x:quantitative, val AS y FROM obs DRAW boxplot
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"boxplot","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT g AS x, val AS y FROM obs'}
+
+query TT
+VISUALIZE d AS x:ordinal, val AS y FROM obs DRAW point
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"ordinal"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT d AS x, val AS y FROM obs'}
+
+# The x of a regression follows its column too. Vega fits the line when the
+# rows carry dates or numbers. See the note on #39 for rows that carry text.
+query TT
+VISUALIZE d AS x, val AS y FROM obs DRAW regression
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"transform":[{"regression":"y","on":"x"}],"mark":"line","encoding":{"x":{"field":"x","type":"temporal"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT d AS x, val AS y FROM obs'}
+
+# A binned channel keeps its type. Vega-Lite bins numbers, so the x of a
+# histogram stays quantitative whatever the column is.
+query TT
+VISUALIZE g AS x FROM obs DRAW histogram
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"bar","encoding":{"x":{"field":"x","type":"quantitative","bin":true},"y":{"aggregate":"count","type":"quantitative"}}}	{layer_0=SELECT g AS x FROM obs}
+
+# The computed axes of a violin are not columns of the source. They stay.
+query TT
+VISUALIZE g AS x, val AS y FROM obs DRAW violin
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"transform":[{"density":"y","groupby":["x"]}],"mark":{"type":"area","orient":"horizontal"},"encoding":{"y":{"field":"value","type":"quantitative"},"x":{"field":"density","type":"quantitative","stack":"center","impute":null,"axis":null},"column":{"field":"x","type":"nominal"}}}	{layer_0='SELECT g AS x, val AS y FROM obs'}
+
+# Every layer reads the same columns, so every layer gets the type.
+query TT
+VISUALIZE g AS x, val AS y FROM obs DRAW boxplot DRAW point
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","layer":[{"data":{"name":"layer_0"},"mark":"boxplot","encoding":{"x":{"field":"x","type":"nominal"},"y":{"field":"y","type":"quantitative"}}},{"data":{"name":"layer_1"},"mark":"point","encoding":{"x":{"field":"x","type":"nominal"},"y":{"field":"y","type":"quantitative"}}}]}	{layer_0='SELECT g AS x, val AS y FROM obs', layer_1='SELECT g AS x, val AS y FROM obs'}
+
+# With a facet.
+query TT
+VISUALIZE g AS x, val AS y FROM obs DRAW boxplot FACET BY flag
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"facet":{"field":"facet","type":"nominal"},"spec":{"mark":"boxplot","encoding":{"x":{"field":"x","type":"nominal"},"y":{"field":"y","type":"quantitative"}}}}	{layer_0='SELECT g AS x, val AS y, flag AS facet FROM obs'}
+
+# A SCALE clause is written into the channel as before.
+query TT
+VISUALIZE d AS x, val AS y FROM obs DRAW point SCALE x SETTING reverse => true
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"temporal","scale":{"reverse":true}},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT d AS x, val AS y FROM obs'}
+
+# A temporary table belongs to the connection. The types are read on the
+# connection of the statement, so they are found.
+statement ok
+CREATE TEMP TABLE tmp_obs AS SELECT g, val FROM obs;
+
+query TT
+VISUALIZE g AS x, val AS y FROM tmp_obs DRAW boxplot
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"boxplot","encoding":{"x":{"field":"x","type":"nominal"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT g AS x, val AS y FROM tmp_obs'}
+
+# So does a table that the open transaction created. After the rollback the
+# table is gone, and the statement gives the defaults again.
+statement ok
+BEGIN;
+
+statement ok
+CREATE TABLE fresh AS SELECT g, val FROM obs;
+
+query TT
+VISUALIZE g AS x, val AS y FROM fresh DRAW boxplot
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"boxplot","encoding":{"x":{"field":"x","type":"nominal"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT g AS x, val AS y FROM fresh'}
+
+statement ok
+ROLLBACK;
+
+query TT
+VISUALIZE g AS x, val AS y FROM fresh DRAW boxplot
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"boxplot","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT g AS x, val AS y FROM fresh'}
+
+# A transaction that an error has ended takes no query, but VISUALIZE reads
+# no data and still answers there, as it did before.
+statement ok
+CREATE TABLE keyed (i INTEGER PRIMARY KEY);
+
+statement ok
+INSERT INTO keyed VALUES (1);
+
+statement ok
+BEGIN;
+
+statement error
+INSERT INTO keyed VALUES (1);
+----
+violates primary key constraint
+
+statement error
+SELECT count(*) FROM obs;
+----
+Current transaction is aborted
+
+statement ok
+VISUALIZE g AS x, val AS y FROM obs DRAW boxplot
+
+statement ok
+ROLLBACK;
+
+# ENUM and UUID columns are nominal.
+statement ok
+CREATE TYPE mood AS ENUM ('sad', 'ok', 'happy');
+
+statement ok
+CREATE TABLE moods AS SELECT * FROM (VALUES ('sad'::mood, 1, uuid()), ('happy'::mood, 2, uuid())) AS t(m, score, id);
+
+query TT
+VISUALIZE m AS x, score AS y FROM moods DRAW boxplot
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"boxplot","encoding":{"x":{"field":"x","type":"nominal"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT m AS x, score AS y FROM moods'}
+
+query TT
+VISUALIZE id AS x, score AS y FROM moods DRAW point
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"nominal"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT id AS x, score AS y FROM moods'}
+
+# When the source cannot be read, the statement still gives its spec, with the
+# defaults of the channels. The error comes when the layer SQL is run, as
+# before. A table that does not exist:
+query TT
+VISUALIZE g AS x, val AS y FROM no_such_table DRAW boxplot
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"boxplot","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT g AS x, val AS y FROM no_such_table'}
+
+# A column that does not exist:
+query TT
+VISUALIZE no_such_column AS x, val AS y FROM obs DRAW point
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT no_such_column AS x, val AS y FROM obs'}
+
+# Text that DuckDB cannot parse:
+query TT
+VISUALIZE val + AS x, n AS y FROM obs DRAW point
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT val + AS x, n AS y FROM obs'}
+
+# Reading the types runs nothing: the table has the same rows afterwards, and a
+# source that would fail when run does not fail the statement.
+query TT
+VISUALIZE CAST(g AS INTEGER) AS x, val AS y FROM obs DRAW point
+----
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT CAST(g AS INTEGER) AS x, val AS y FROM obs'}
+
+query I
+SELECT count(*) FROM obs
+----
+3

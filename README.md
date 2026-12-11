@@ -1076,6 +1076,12 @@ Upstream ggsql's channel names are accepted as aliases: `colour` for `color`,
 `label` for `text`, `xmin`/`xmax` for `x`/`x2`, `ymin`/`ymax` for `y`/`y2`,
 `xend`/`yend` for `x2`/`y2`. The layer SQL and the spec carry our name.
 
+**Channel types:** a channel that is quantitative by default (`x`, `y`, `size`,
+`opacity`, `linewidth`) follows the SQL type of its column. A `VARCHAR`,
+`BOOLEAN`, `ENUM` or `UUID` column is nominal, and a `DATE` or `TIMESTAMP`
+column is temporal. `VISUALIZE` binds the layer SQL to read the types and reads
+no rows. See [docs/visualize.md](docs/visualize.md#channel-types).
+
 **Type overrides:** append `:quantitative`, `:ordinal`, `:nominal`, or
 `:temporal` to an aesthetic to force its Vega-Lite type
 (e.g. `year AS color:ordinal`).

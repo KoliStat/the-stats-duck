@@ -38,10 +38,11 @@ VISUALIZE "my col" AS x, y AS y FROM q DRAW point
 {"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT "my col" AS x, y AS y FROM q'}
 
 # String literal with internal space (no longer split on whitespace inside quotes).
+# The literal is text, so its channel is nominal (#39).
 query TT
 VISUALIZE 'big size' AS x, y AS y FROM q DRAW point
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT \'big size\' AS x, y AS y FROM q'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"nominal"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT \'big size\' AS x, y AS y FROM q'}
 
 # Multi-layer + paren-aware expressions.
 query TT
