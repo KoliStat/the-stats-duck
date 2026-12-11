@@ -69,6 +69,19 @@ that name is preserved across releases for backward compatibility.
 
 ### Changed
 
+- **`VISUALIZE` names the Vega-Lite v6 schema** (#40). The `$schema` member of
+  a spec was `https://vega.github.io/schema/vega-lite/v5.json`. It is now
+  `.../v6.json`. Nothing else in a spec changes. A client on Vega-Lite 6 no
+  longer gets the vega-embed warning "The input spec uses Vega-Lite v5, but
+  the current version of Vega-Lite is v6". A client on Vega-Lite 5 now gets
+  that warning the other way round, once for each chart, and its charts are
+  drawn as before. Checked with Vega-Lite 5.23.0 on Vega 5.33.1 and Vega-Lite
+  6.5.0 on Vega 6.4.2: the 134 distinct specs that the tests expect compile in
+  both with the same warnings, and the 34 chart statements of
+  `docs/visualize.md` that run on its table draw the same count of marks in
+  both. Vega-Lite 6 makes an axis that is not discrete 300 pixels long by
+  default, where Vega-Lite 5 makes it 200. That comes with the library and not
+  with the spec, which sets no size.
 - **ReadStat is updated from February to November 2026** (#111, `05cadd8` to
   `0fc1b47`). Rows that were deleted in SAS are no longer returned: SAS marks a
   deleted row and leaves its bytes in the file. Long strings in Stata files that

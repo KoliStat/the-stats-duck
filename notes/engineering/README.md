@@ -165,6 +165,15 @@ that has been written down than to re-derive it.
   fails, and the check in Vega. Open: a fit over a date column when the rows
   carry text.
 
+- [`2026-12-vega-lite-v6-schema.md`](2026-12-vega-lite-v6-schema.md) —
+  `VISUALIZE` names the Vega-Lite v6 schema (#40). What the address does in
+  vega-embed, and what differs between Vega-Lite 5 and 6 for our specs: the
+  default size and the ARIA text, nothing in the marks. How the check works
+  (validate, compile and draw under both versions). Found on the way: a facet
+  over two layers draws nothing, `x2` and `y2` carry a type that the schema
+  forbids, the schema rejects the `order` value that it recommends, and two
+  tutorial examples read tables that do not exist.
+
 - [`2026-11-duckdb2-vector-sizes.md`](2026-11-duckdb2-vector-sizes.md) —
   seven table functions set a chunk's row count and left its vectors at size
   0 (#79). No test showed a wrong result. `SET debug_verification_mode =

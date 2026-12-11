@@ -469,6 +469,12 @@ void CheckBinnedTransforms(const VisualizeStatement &stmt) {
 	}
 }
 
+// Every spec starts with the address of the Vega-Lite JSON schema. A client
+// reads it to tell a Vega-Lite spec from a Vega spec, and vega-embed logs a
+// warning when its major version is not the major version of the Vega-Lite
+// that draws the chart. The specs are the same for v5 and v6 (#40).
+const char *const kSpecOpen = R"({"$schema":"https://vega.github.io/schema/vega-lite/v6.json",)";
+
 CompiledResult Compile(ClientContext &context, const VisualizeStatement &stmt) {
 	if (stmt.layers.empty()) {
 		throw InvalidInputException("visualize: at least one DRAW clause is required");
@@ -510,8 +516,8 @@ CompiledResult Compile(ClientContext &context, const VisualizeStatement &stmt) {
 		rendered.layer_body = ApplyTypeOverrides(std::move(rendered.layer_body), type_overrides);
 		rendered.layer_body = ApplyScales(std::move(rendered.layer_body), stmt.scales);
 
-		string spec =
-		    R"({"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":")";
+		string spec = kSpecOpen;
+		spec += R"("data":{"name":")";
 		spec += layer_name;
 		spec += R"("},)";
 		if (faceted) {
@@ -552,7 +558,7 @@ CompiledResult Compile(ClientContext &context, const VisualizeStatement &stmt) {
 	}
 	layer_array += "]";
 
-	string spec = R"({"$schema":"https://vega.github.io/schema/vega-lite/v5.json",)";
+	string spec = kSpecOpen;
 	if (faceted) {
 		spec += facet_block;
 		spec += "{";
