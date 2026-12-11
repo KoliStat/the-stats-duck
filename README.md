@@ -1354,6 +1354,26 @@ git submodule update --init --recursive
 make release
 ```
 
+### The version that a build reports
+
+```sql
+SELECT extension_version FROM duckdb_extensions() WHERE extension_name = 'stats_duck';
+```
+
+A build of a commit with a release tag reports the tag, for example `v0.10.0`.
+Any other build reports the short hash of its commit. The rule is in
+`extension_config.cmake`, and it is the same on every DuckDB version.
+
+A build that runs before the tag exists can name its version by hand:
+
+```bash
+STATS_DUCK_VERSION=v0.10.0 make release
+```
+
+The value must have the form of a release tag, `vMAJOR.MINOR.PATCH`. The
+version is set when CMake configures the build, and `make` configures on every
+run.
+
 ### Building with MinGW
 
 DuckDB extensions are tagged at build time with a _platform string_ that the
