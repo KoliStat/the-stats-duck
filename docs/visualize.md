@@ -113,7 +113,7 @@ time axis:
 
 ```sql
 VISUALIZE species AS x, body_mass AS y FROM penguins DRAW boxplot;   -- x is nominal
-VISUALIZE sampled_on AS x, body_mass AS y FROM penguins DRAW line;   -- x is temporal
+VISUALIZE make_date(year, 1, 1) AS x, body_mass AS y FROM penguins DRAW point;   -- x is temporal
 ```
 
 Before 0.10 such a channel was quantitative whatever the column was. A text
