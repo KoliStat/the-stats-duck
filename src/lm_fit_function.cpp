@@ -523,7 +523,7 @@ void RegisterLmFit(ExtensionLoader &loader) {
 	                      LogicalType::BOOLEAN},
 	                     LmFitBind5Cluster));
 	statsduck::RegisterDocumented(loader, std::move(set),
-	                              "OLS regression aggregate — one model per group; vcov 'const', "
+	                              "OLS regression aggregate: one model per group; vcov 'const', "
 	                              "'HC0'..'HC3', or 'CR0'/'CR1' with a VARCHAR cluster key.",
 	                              {"y", "x", "vcov", "cluster", "add_intercept"},
 	                              "SELECT lm_fit(y, [x1, x2], 'HC1') FROM data");

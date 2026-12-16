@@ -40,8 +40,7 @@ statistician without leaving SQL. The current release covers four areas:
   data, so it works with `GROUP BY`, window frames, and DuckDB's
   parallel execution.
 
-Future releases will add Spearman/Kendall correlations, regression with full
-diagnostics, multiple-testing corrections, and more distribution families.
+[`CHANGELOG.md`](CHANGELOG.md) lists what each release added.
 
 Further documentation:
 
@@ -445,10 +444,12 @@ FROM (SELECT unnest((lm_fit(y, [x1, x2, x1 + x2])).coefficients) AS u FROM t);
 --   x1            2.0579
 --   x2           -0.9787
 --   x3            NULL     -- aliased
-``` All numerics run on the
-shared header-only linear-algebra kernel (`(X'X)⁻¹`, the robust sandwich),
-validated against statsmodels — see `test/cpp/test_lm_fit.cpp`. The bias-reduced
-CR2/CR3 cluster estimators are a planned follow-up.
+```
+
+All numerics run on the shared header-only linear-algebra kernel (`(X'X)⁻¹`,
+the robust sandwich), validated against statsmodels (see
+`test/cpp/test_lm_fit.cpp`). The bias-reduced CR2 and CR3 cluster estimators
+are not implemented.
 
 ### Generalized linear models (`glm_fit`)
 

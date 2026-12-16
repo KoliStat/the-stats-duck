@@ -303,7 +303,10 @@ void RegisterEmmeans(ExtensionLoader &loader) {
 
 	statsduck::RegisterDocumented(
 	    loader, std::move(set),
-	    "Estimated marginal means of a fit: each grid row's mean L·β with its standard error, "
+	    // The community page shows the first line only. The details follow the newline.
+	    "Estimated marginal means of a fit, with every pairwise difference and a multiplicity "
+	    "adjustment.\n"
+	    "Returns each grid row's mean L·β with its standard error, "
 	    "t, p and confidence limits, every pairwise difference, and a multiplicity adjustment "
 	    "over that family ('tukey', 'bonferroni', 'holm', 'hochberg', 'BH' or 'fdr', 'BY', "
 	    "'none'). alpha defaults to 0.05 and adjust to 'tukey'. Under 'tukey' a df that is not "

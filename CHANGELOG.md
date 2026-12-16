@@ -127,6 +127,22 @@ that name is preserved across releases for backward compatibility.
   versions from `MainDistributionPipeline.yml`, so the two workflows cannot
   name different versions. On each version the job also adds a file that does
   not compile to its own checkout and checks that the script reports it.
+- **The descriptions of `glm_fit` and `emmeans` start with one short line.**
+  The community page shows the first line of a description and nothing else.
+  These two had one line of about 500 characters. Now the first line says what
+  the function is, and the details follow a newline, so `duckdb_functions()`
+  still returns all of the text. The descriptions of `bin_edges`, `glm_fit`,
+  `lm_fit` and `ttest_2samp` no longer hold an em dash or an en dash.
+  `test/sql/function_docs.test` checks both rules for every function: a first
+  line of at most 200 characters, and no such dash. The test now keeps its
+  list of function names in one place. The `path` and `segment` marks were
+  missing from it, and a new check reports a mark that is not in the list.
+- **The README no longer promises what has shipped.** It said that future
+  releases will add Spearman and Kendall correlations, regression and
+  multiple-testing corrections, and it called the CR2 and CR3 cluster
+  estimators a planned follow-up. A code fence in the `lm_fit` section had
+  text on its closing line, so GitHub showed the paragraph after it and the
+  heading of the `glm_fit` section as code.
 
 ### Fixed
 
