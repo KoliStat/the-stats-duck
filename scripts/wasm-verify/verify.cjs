@@ -82,6 +82,12 @@ async function q(conn, sql, label, ms = 30000) {
     ['anova-direct', `SELECT anova_oneway(body_mass_g, species)::VARCHAR AS a FROM penguins`],
     ['corr_matrix-tablefn', `SELECT count(*) AS n FROM corr_matrix('penguins', variables := ['body_mass_g','flipper_length_mm'])`],
     ['visualize', `VISUALIZE body_mass_g AS x, flipper_length_mm AS y FROM penguins DRAW point`],
+    // #39: VISUALIZE binds its layer SQL with DuckDB's parser and binder to read
+    // the column types. Both come from duckdb-wasm's main module. A fourth
+    // element is a check of the first row: the text column must give a nominal
+    // x, which shows that the bind ran and did not fall back to the defaults.
+    ['visualize-column-types', `VISUALIZE species AS x, body_mass_g AS y FROM penguins DRAW boxplot`, undefined,
+      (row) => String(row.spec).includes('"x":{"field":"x","type":"nominal"}')],
     ['table_one-internalconn', `SELECT count(*) AS n FROM table_one('penguins', variables := ['body_mass_g','sex'], by := ['species'])`],
     // lm_fit: aggregate returning LIST<STRUCT> on the header-only lm_core kernel.
     // 'HC1' exercises the base path; the 'CR1' probes exercise the cluster path
@@ -118,7 +124,7 @@ async function q(conn, sql, label, ms = 30000) {
   await db.registerFileBuffer('changing.sav', fixture('sample.sav'));
   await q(conn, `PREPARE changing AS SELECT count(*) AS n FROM read_stat('changing.sav')`, 'prepare');
   const results = [];
-  for (const [name, sql, wantError] of probes) {
+  for (const [name, sql, wantError, wantRow] of probes) {
     let ok, detail;
     if (name === 'read_stat-error-in-callback') {
       // The same file name, but the variable mynum is called mynux now.
@@ -129,8 +135,9 @@ async function q(conn, sql, label, ms = 30000) {
     }
     try {
       const r = rows(await withTimeout(conn.query(sql), 20000, name));
-      ok = !wantError;
-      detail = `${wantError ? 'no error: ' : ''}${JSON.stringify(r[0] ?? null).slice(0, 80)}`;
+      const rowOk = !wantRow || wantRow(r[0] ?? {});
+      ok = !wantError && rowOk;
+      detail = `${wantError ? 'no error: ' : ''}${rowOk ? '' : 'unexpected row: '}${JSON.stringify(r[0] ?? null).slice(0, rowOk ? 80 : 400)}`;
     } catch (e) {
       detail = (e && e.message ? e.message : String(e)).split('\n')[0];
       ok = Boolean(wantError) && wantError.test(detail);

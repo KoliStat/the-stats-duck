@@ -156,6 +156,15 @@ that has been written down than to re-derive it.
   `VIA linear` writes no scale type, because an explicit one turns a binned
   color into a gradient, and the last `VIA` of a channel decides.
 
+- [`2026-12-channel-types-from-columns.md`](2026-12-channel-types-from-columns.md) —
+  a boxplot by a text column came out empty, because `VISUALIZE` wrote
+  `quantitative` for `x` without a look at the column (#39). The generator now
+  binds each layer SQL and reads the column types. Why leaving the type out
+  does not work, why the bind runs on the statement's own context and on the
+  layer SQL, which types change and which stay, what happens when the bind
+  fails, and the check in Vega. Open: a fit over a date column when the rows
+  carry text.
+
 - [`2026-11-duckdb2-vector-sizes.md`](2026-11-duckdb2-vector-sizes.md) —
   seven table functions set a chunk's row count and left its vectors at size
   0 (#79). No test showed a wrong result. `SET debug_verification_mode =
