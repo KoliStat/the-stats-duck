@@ -133,7 +133,7 @@ VISUALIZE value AS x, value AS y, group_id AS facet FROM samples DRAW point
 
 # Several layers share the facet block. (Vega-Lite draws nothing for a facet over
 # several layers, with or without the title: the spec has no data at the top
-# level. See notes/engineering/2026-12-vega-lite-v6-schema.md.)
+# level.)
 query TT
 VISUALIZE value AS x, value AS y FROM samples DRAW point DRAW line FACET BY group_id
 ----
