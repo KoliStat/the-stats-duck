@@ -1372,7 +1372,9 @@ STATS_DUCK_VERSION=v0.10.0 make release
 
 The value must have the form of a release tag, `vMAJOR.MINOR.PATCH`. The
 version is set when CMake configures the build, and `make` configures on every
-run.
+run. A `cmake --build` alone keeps the version of the last configure.
+
+The build must see the tag. A checkout that fetched no tags reports the hash.
 
 ### Building with MinGW
 
