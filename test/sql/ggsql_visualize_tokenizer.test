@@ -13,20 +13,20 @@ SELECT * FROM (VALUES (39.1, 18.7, 'Adelie'), (39.5, 17.4, 'Adelie'), (44.0, 18.
 query TT
 VISUALIZE coalesce(bill_len, bill_dep) AS x, bill_dep AS y FROM penguins DRAW point
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT coalesce(bill_len, bill_dep) AS x, bill_dep AS y FROM penguins'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT coalesce(bill_len, bill_dep) AS x, bill_dep AS y FROM penguins'}
 
 # Nested parens with internal commas at multiple depths.
 query TT
 VISUALIZE log(coalesce(bill_len, bill_dep)) AS x, bill_dep AS y FROM penguins DRAW point
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT log(coalesce(bill_len, bill_dep)) AS x, bill_dep AS y FROM penguins'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT log(coalesce(bill_len, bill_dep)) AS x, bill_dep AS y FROM penguins'}
 
 # Subquery with internal FROM is protected by the paren-depth check — the inner
 # FROM no longer terminates the boundary scan.
 query TT
 VISUALIZE bill_len AS x, (SELECT max(bill_dep) FROM penguins) AS y FROM penguins DRAW point
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT bill_len AS x, (SELECT max(bill_dep) FROM penguins) AS y FROM penguins'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT bill_len AS x, (SELECT max(bill_dep) FROM penguins) AS y FROM penguins'}
 
 # Quoted identifier with internal space.
 statement ok
@@ -35,20 +35,20 @@ CREATE TABLE q AS SELECT 1 AS "my col", 2 AS y;
 query TT
 VISUALIZE "my col" AS x, y AS y FROM q DRAW point
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT "my col" AS x, y AS y FROM q'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT "my col" AS x, y AS y FROM q'}
 
 # String literal with internal space (no longer split on whitespace inside quotes).
 # The literal is text, so its channel is nominal (#39).
 query TT
 VISUALIZE 'big size' AS x, y AS y FROM q DRAW point
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"nominal"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT \'big size\' AS x, y AS y FROM q'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"nominal"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT \'big size\' AS x, y AS y FROM q'}
 
 # Multi-layer + paren-aware expressions.
 query TT
 VISUALIZE coalesce(bill_len, 0) AS x, bill_dep AS y FROM penguins DRAW point DRAW line
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","layer":[{"data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}},{"data":{"name":"layer_1"},"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}]}	{layer_0='SELECT coalesce(bill_len, 0) AS x, bill_dep AS y FROM penguins', layer_1='SELECT * FROM (SELECT coalesce(bill_len, 0) AS x, bill_dep AS y FROM penguins) ORDER BY x'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","layer":[{"data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}},{"data":{"name":"layer_1"},"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}]}	{layer_0='SELECT coalesce(bill_len, 0) AS x, bill_dep AS y FROM penguins', layer_1='SELECT * FROM (SELECT coalesce(bill_len, 0) AS x, bill_dep AS y FROM penguins) ORDER BY x'}
 
 # Unbalanced opening paren produces a clear tokenizer error.
 statement error
@@ -78,16 +78,16 @@ query TT
 VISUALIZE bill_len AS x, -- the x channel
 bill_dep AS y FROM penguins DRAW point
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y FROM penguins'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y FROM penguins'}
 
 # `/* ... */` block comment is stripped.
 query TT
 VISUALIZE bill_len AS x, /* mid */ bill_dep AS y FROM penguins DRAW point
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y FROM penguins'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y FROM penguins'}
 
 # `--` inside a string literal is NOT a comment — preserved verbatim in the axis title.
 query TT
 VISUALIZE bill_len AS x, bill_dep AS y FROM penguins DRAW point SCALE x LABEL 'a -- b'
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative","axis":{"title":"a -- b"}},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y FROM penguins'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative","axis":{"title":"a -- b"}},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y FROM penguins'}

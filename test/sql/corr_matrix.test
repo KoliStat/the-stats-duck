@@ -139,7 +139,7 @@ WHERE row_var = 'b' AND col_var = 'c'
 query TT
 WITH c AS (SELECT * FROM corr_matrix('penguins', variables := ['bill_len', 'bill_dep', 'flipper', 'mass'])) VISUALIZE row_var AS x, col_var AS y, coef AS color FROM c DRAW heatmap SCALE color TO redblue SCALE color DOMAIN -1 1
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"rect","encoding":{"x":{"field":"x","type":"ordinal"},"y":{"field":"y","type":"ordinal"},"color":{"field":"color","type":"quantitative","scale":{"scheme":"redblue","domain":[-1,1]}}}}	{layer_0='WITH c AS (SELECT * FROM corr_matrix(\'penguins\', variables := [\'bill_len\', \'bill_dep\', \'flipper\', \'mass\'])) SELECT row_var AS x, col_var AS y, coef AS color FROM c'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"rect","encoding":{"x":{"field":"x","type":"ordinal"},"y":{"field":"y","type":"ordinal"},"color":{"field":"color","type":"quantitative","scale":{"scheme":"redblue","domain":[-1,1]}}}}	{layer_0='WITH c AS (SELECT * FROM corr_matrix(\'penguins\', variables := [\'bill_len\', \'bill_dep\', \'flipper\', \'mass\'])) SELECT row_var AS x, col_var AS y, coef AS color FROM c'}
 
 # ─── Error cases ────────────────────────────────────────────────────────────
 

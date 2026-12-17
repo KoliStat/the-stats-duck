@@ -2,7 +2,7 @@
 
 `VISUALIZE` is a SQL dialect (a grammar-of-graphics parser extension shipped in
 `stats_duck`) that turns a query into a chart. It does **not** draw anything
-itself — it returns a complete [Vega-Lite v5](https://vega.github.io/vega-lite/)
+itself — it returns a complete [Vega-Lite v6](https://vega.github.io/vega-lite/)
 JSON spec plus the SQL needed to feed it. Your client runs the SQL and hands the
 rows to `vega-embed`.
 
@@ -25,11 +25,17 @@ Every `VISUALIZE` returns **one row, two columns**:
 
 | column | type | what it is |
 |--------|------|------------|
-| `spec` | `VARCHAR` | a full Vega-Lite v5 JSON spec |
+| `spec` | `VARCHAR` | a full Vega-Lite v6 JSON spec |
 | `layer_sqls` | `MAP(VARCHAR, VARCHAR)` | one SQL string per named layer (`layer_0`, `layer_1`, …) |
 
 The client renders it by running each layer's SQL and passing the results to
 vega-embed through its `datasets` API (the spec references them by name).
+
+The spec names the Vega-Lite v6 schema. Vega-Lite 6 and Vega-Lite 5 both draw
+it, and they draw the same marks. Two things differ on Vega-Lite 5. vega-embed
+logs one warning for each chart, because the major version in the schema
+address is not its own. And an axis that is not discrete is 200 pixels long by
+default, where Vega-Lite 6 makes it 300. The spec sets no size.
 
 > A statement that doesn't start with `VISUALIZE` or `VISUALISE` (or `WITH …`
 > followed by one of them) is handled by DuckDB's normal SQL parser, untouched.
