@@ -27,6 +27,33 @@ jobs:
       - name: Build + run C++ unit tests
         run: bash scripts/run-cpp-tests.sh
 
+  # Which version a build of the extension reports: the tag of a release, or
+  # nothing, which leaves the version to DuckDB. extension_config.cmake holds
+  # the rule. The test makes its own git repositories and builds nothing, so it
+  # needs no submodule.
+  extension-version:
+    name: Extension version rule
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: A release reports its tag, and another build leaves the version to DuckDB
+        run: bash scripts/test-extension-version.sh
+      # The test has to be able to fail on this runner. This step breaks the
+      # rule in a copy of the config: every tag of the repository counts, not
+      # only the tags of the commit. A build of a later commit would then
+      # report the version of an older release.
+      - name: The test reports a broken rule
+        run: |
+          sed 's/ tag --points-at HEAD / tag /' extension_config.cmake > "$RUNNER_TEMP/broken_config.cmake"
+          if cmp -s extension_config.cmake "$RUNNER_TEMP/broken_config.cmake"; then
+            echo "extension_config.cmake no longer has the text that this step replaces"
+            exit 1
+          fi
+          out="$(bash scripts/test-extension-version.sh "$RUNNER_TEMP/broken_config.cmake" || true)"
+          echo "$out"
+          grep -qF 'FAIL  a commit after the release tag is left to DuckDB: expected [], got [v1.2.3]' <<<"$out"
+          grep -q '^FAIL: 1 of ' <<<"$out"
+
   # The DuckDB versions that the distribution pipeline builds. The script
   # reads them from MainDistributionPipeline.yml, so this workflow keeps no
   # second list.

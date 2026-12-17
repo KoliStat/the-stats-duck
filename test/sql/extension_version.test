@@ -1,0 +1,20 @@
+# name: test/sql/extension_version.test
+# description: The extension reports its version: a release tag or a commit hash (#49)
+# group: [stats_duck]
+
+require stats_duck
+
+# A build of a commit with a release tag reports the tag, for example v0.10.0.
+# Any other build reports the short hash of its commit. extension_config.cmake
+# holds the rule, and scripts/test-extension-version.sh tests it.
+#
+# This test cannot know which commit was built, so it checks the form. An empty
+# version fails here, and so does a text that is neither a tag nor a hash. A
+# build outside a git repository has no version unless STATS_DUCK_VERSION names
+# one.
+query I
+SELECT regexp_full_match(extension_version, '(v[0-9]+[.][0-9]+[.][0-9]+(-[a-zA-Z0-9.]+)?|[0-9a-f]{7,40})')
+FROM duckdb_extensions()
+WHERE extension_name = 'stats_duck'
+----
+true
