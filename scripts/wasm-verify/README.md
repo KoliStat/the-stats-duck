@@ -13,7 +13,7 @@ main module doesn't export, the Emscripten loader stubs it and the call traps at
 runtime as `TypeError: t is not a function` — even though both the native build and
 the wasm build succeed. That is exactly how `table_one` (via `anova_oneway` /
 `chisq_independence`) crashed on libc++ `std::__hash_memory`. See
-`notes/engineering/2026-06-duckdb-version-must-match-duckdb-wasm.md` for the full
+`notes/engineering/2026-06-wasm-string-hash-crash.md` for the full
 diagnosis and `scripts/check-wasm-string-hash.sh` for the regression guard.
 
 ## Run

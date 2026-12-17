@@ -12,7 +12,7 @@
 #
 # Such containers must use stats_duck::PortableStringHash as their hash argument.
 # See src/include/portable_string_hash.hpp and
-# notes/engineering/2026-06-duckdb-version-must-match-duckdb-wasm.md.
+# notes/engineering/2026-06-wasm-string-hash-crash.md.
 #
 # Exits non-zero if any src/ line declares such a container without PortableStringHash.
 # (string_t-keyed maps and std::map (tree, not hashed) are correctly NOT flagged.)

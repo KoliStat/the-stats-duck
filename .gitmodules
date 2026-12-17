@@ -12,9 +12,12 @@
 # "GitLab is currently unable to handle this request due to load", which
 # broke every CI job that checks out submodules. So we fetch Eigen from a
 # KoliStat mirror of gitlab.com/libeigen/eigen instead. The pinned commit
-# is unchanged: 3147391d, tag 3.4.0. Refresh the mirror from upstream
-# before bumping the pin.
-# See notes/engineering/2026-10-eigen-submodule-mirror.md.
+# is unchanged: 3147391d, tag 3.4.0. Every build needs the mirror, so it
+# must stay public. It does not follow upstream. Refresh it before bumping
+# the pin:
+#   git clone --mirror https://gitlab.com/libeigen/eigen.git eigen-mirror.git
+#   cd eigen-mirror.git
+#   git push https://github.com/KoliStat/eigen.git "refs/heads/*:refs/heads/*" "refs/tags/*:refs/tags/*"
 [submodule "third_party/eigen"]
 	path = third_party/eigen
 	url = https://github.com/KoliStat/eigen.git

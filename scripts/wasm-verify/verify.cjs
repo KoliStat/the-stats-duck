@@ -10,7 +10,7 @@
 // A "t/r is not a function" FAIL means the extension imports a libc++ symbol that
 // duckdb-wasm's main module doesn't export (e.g. the std::__hash_memory regression
 // that crashed anova/chisq — see src/include/portable_string_hash.hpp and
-// notes/engineering/2026-06-duckdb-version-must-match-duckdb-wasm.md). The
+// notes/engineering/2026-06-wasm-string-hash-crash.md). The
 // extension is served over a throwaway localhost http repo; patch-worker.mjs
 // sanitizes a Windows-only colon in duckdb-wasm's extension cache path.
 

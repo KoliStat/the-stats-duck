@@ -4,6 +4,11 @@ Short writeups about non-obvious decisions and bugs that future contributors
 (or future-us) will want to know about. Each note is dated and self-contained;
 they are not living documentation, they are postmortems / decision records.
 
+A note is for a bug or a finding in this repository's own code that is worth
+knowing later. A fault of the CI service, a hosting decision or a release step
+does not get a note. Put such a fact where it acts: a comment in the workflow
+or config file, or a line in the release checklist.
+
 If you hit a subtle bug while developing on stats_duck and the fix was longer
 than the diagnosis, please add a note here. It is much easier to find a thing
 that has been written down than to re-derive it.
@@ -46,7 +51,7 @@ that has been written down than to re-derive it.
   unconditioned call. Applies to any kernel that inverts a covariance with
   `pinv`, `emmeans` (#21) included.
 
-- [`2026-06-duckdb-version-must-match-duckdb-wasm.md`](2026-06-duckdb-version-must-match-duckdb-wasm.md)
+- [`2026-06-wasm-string-hash-crash.md`](2026-06-wasm-string-hash-crash.md)
   — `table_one()` crashed in `@duckdb/duckdb-wasm` with `r/t is not a function`.
   Overturned two hypotheses (the DuckDB version retarget and the `-sWASM_BIGINT`
   flag — `=1` actually LinkErrors, `=0` is required) before `wasm-dis` pinned the

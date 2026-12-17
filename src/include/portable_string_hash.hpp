@@ -20,7 +20,7 @@ namespace stats_duck {
 // table_one via anova_oneway / chisq_independence). Hashing the bytes ourselves
 // keeps the call inside the extension and removes the only unresolved import.
 //
-// See notes/engineering/2026-06-duckdb-version-must-match-duckdb-wasm.md.
+// See notes/engineering/2026-06-wasm-string-hash-crash.md.
 struct PortableStringHash {
 	std::size_t operator()(const std::string &s) const noexcept {
 		std::uint64_t h = 1469598103934665603ull; // FNV-1a 64-bit offset basis
