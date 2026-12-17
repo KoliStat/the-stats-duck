@@ -51,7 +51,7 @@ that has been written down than to re-derive it.
   unconditioned call. Applies to any kernel that inverts a covariance with
   `pinv`, `emmeans` (#21) included.
 
-- [`2026-06-duckdb-version-must-match-duckdb-wasm.md`](2026-06-duckdb-version-must-match-duckdb-wasm.md)
+- [`2026-06-wasm-string-hash-crash.md`](2026-06-wasm-string-hash-crash.md)
   — `table_one()` crashed in `@duckdb/duckdb-wasm` with `r/t is not a function`.
   Overturned two hypotheses (the DuckDB version retarget and the `-sWASM_BIGINT`
   flag — `=1` actually LinkErrors, `=0` is required) before `wasm-dis` pinned the

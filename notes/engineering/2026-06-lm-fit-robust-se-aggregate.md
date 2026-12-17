@@ -97,7 +97,7 @@ buffered rows by cluster key in Finalize. The obvious tool — a
 `std::unordered_map<std::string, …>` keyed by the cluster string — is exactly the
 construct that pulled the unexported libc++ `std::__hash_memory` symbol into the
 wasm build and broke `table_one` (see
-[the duckdb-wasm note](2026-06-duckdb-version-must-match-duckdb-wasm.md)).
+[the duckdb-wasm note](2026-06-wasm-string-hash-crash.md)).
 `DensifyClusters` instead sorts row indices by key and bumps a dense id at each
 change: `std::sort` uses `operator<`, never `std::hash`, so it is wasm-safe by
 construction (and exact — no collision risk a 64-bit hash would carry). The dense

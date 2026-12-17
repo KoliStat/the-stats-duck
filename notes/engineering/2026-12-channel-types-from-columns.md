@@ -139,7 +139,7 @@ part of this fix: it changes the data block, not a channel.
 A loadable extension in the browser imports DuckDB's functions from the main
 module of duckdb-wasm. A function that the main module does not export fails at
 the call with `t is not a function`, although the build succeeds
-(`2026-06-duckdb-version-must-match-duckdb-wasm.md`). This fix calls `Parser`
+(`2026-06-wasm-string-hash-crash.md`). This fix calls `Parser`
 and `Binder` for the first time. The probe `visualize-column-types` in
 `scripts/wasm-verify` runs a boxplot by a text column and checks that `x` is
 nominal. It passes in duckdb-wasm 1.32.0, so the bind runs there and does not
