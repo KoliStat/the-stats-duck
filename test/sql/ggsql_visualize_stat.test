@@ -57,7 +57,7 @@ VISUALIZE xv AS x, yv AS y, grp AS color FROM samples DRAW line STAT summary
 query TT
 VISUALIZE xv AS x, yv AS y FROM samples DRAW point STAT summary FACET BY grp
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"field":"facet","type":"nominal"},"spec":{"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}}	{layer_0='SELECT x, facet, AVG(y) AS y FROM (SELECT xv AS x, yv AS y, grp AS facet FROM samples) GROUP BY x, facet ORDER BY x'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"field":"facet","type":"nominal","title":"grp"},"spec":{"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}}	{layer_0='SELECT x, facet, AVG(y) AS y FROM (SELECT xv AS x, yv AS y, grp AS facet FROM samples) GROUP BY x, facet ORDER BY x'}
 
 # Multi-layer composition: raw points + smoothed overlay in one VISUALIZE.
 query TT

@@ -232,7 +232,12 @@ VISUALIZE body_mass AS x FROM penguins DRAW density;
 
 `violin` lays out one vertical violin per category of `x` using Vega-Lite's
 `column` facet (it composes with `FACET BY … ROWS` but conflicts with
-`FACET BY … COLS`). `density` runs a KDE on `x`, grouped by `color` if mapped:
+`FACET BY … COLS`). The header above the violins takes the `x` expression as
+its title: `species` in the example above. `SCALE x LABEL '<text>'` gives it
+another title. The other `SCALE x` options have no effect on a violin,
+because its `x` is a header and not an axis.
+
+`density` runs a KDE on `x`, grouped by `color` if mapped:
 
 ```sql
 VISUALIZE bill_len AS x, species AS color FROM penguins DRAW density;
@@ -357,6 +362,17 @@ A **2-D facet grid** — rows × columns — by giving two expressions:
 VISUALIZE bill_len AS x, bill_dep AS y FROM penguins DRAW point FACET BY species, sex;
 ```
 
+Each header takes its facet expression as the title: `species` over the rows
+and `sex` over the columns in this example. An expression such as
+`FACET BY upper(species)` is written as it stands in the statement.
+`SCALE facet LABEL '<text>'` gives the header another title. The second
+expression of a grid is `facet2`:
+
+```sql
+VISUALIZE bill_len AS x, bill_dep AS y FROM penguins DRAW point
+FACET BY species, sex SCALE facet LABEL 'Species' SCALE facet2 LABEL 'Sex';
+```
+
 ---
 
 ## 7. Scales & axes — `SCALE`
@@ -368,7 +384,7 @@ VISUALIZE bill_len AS x, bill_dep AS y FROM penguins DRAW point FACET BY species
 | `TO <scheme>` | color scheme (`viridis`, `accent`, …) |
 | `ZERO true\|false` | include / exclude zero on a quantitative scale |
 | `DOMAIN <lo> <hi>` | fixed numeric domain |
-| `LABEL '<text>'` | axis title |
+| `LABEL '<text>'` | axis title; for the `x` of a violin and for `facet` and `facet2`, the header title |
 | `VIA <transform>` | transform the scale (table below) |
 | `SETTING reverse => true\|false` | reverse the direction of the scale |
 

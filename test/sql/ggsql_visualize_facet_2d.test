@@ -19,37 +19,37 @@ CREATE TABLE penguins AS SELECT * FROM (VALUES
 query TT
 VISUALIZE bill_len AS x, bill_dep AS y FROM penguins DRAW point FACET BY species, sex
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"row":{"field":"facet","type":"nominal"},"column":{"field":"facet2","type":"nominal"}},"spec":{"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, species AS facet, sex AS facet2 FROM penguins'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"row":{"field":"facet","type":"nominal","title":"species"},"column":{"field":"facet2","type":"nominal","title":"sex"}},"spec":{"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, species AS facet, sex AS facet2 FROM penguins'}
 
 # Bar mark in 2D facet — GROUP BY extends to (x, facet, facet2).
 query TT
 VISUALIZE species AS x, bill_dep AS y FROM penguins DRAW bar FACET BY species, sex
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"row":{"field":"facet","type":"nominal"},"column":{"field":"facet2","type":"nominal"}},"spec":{"mark":"bar","encoding":{"x":{"field":"x","type":"ordinal"},"y":{"field":"y","type":"quantitative"}}}}	{layer_0='SELECT x, facet, facet2, SUM(y) AS y FROM (SELECT species AS x, bill_dep AS y, species AS facet, sex AS facet2 FROM penguins) GROUP BY x, facet, facet2 ORDER BY x'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"row":{"field":"facet","type":"nominal","title":"species"},"column":{"field":"facet2","type":"nominal","title":"sex"}},"spec":{"mark":"bar","encoding":{"x":{"field":"x","type":"ordinal"},"y":{"field":"y","type":"quantitative"}}}}	{layer_0='SELECT x, facet, facet2, SUM(y) AS y FROM (SELECT species AS x, bill_dep AS y, species AS facet, sex AS facet2 FROM penguins) GROUP BY x, facet, facet2 ORDER BY x'}
 
 # Multi-layer 2D facet: layer:[...] sits inside the facet's `spec`.
 query TT
 VISUALIZE bill_len AS x, bill_dep AS y FROM penguins DRAW point DRAW line FACET BY species, sex
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","facet":{"row":{"field":"facet","type":"nominal"},"column":{"field":"facet2","type":"nominal"}},"spec":{"layer":[{"data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}},{"data":{"name":"layer_1"},"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}]}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, species AS facet, sex AS facet2 FROM penguins', layer_1='SELECT * FROM (SELECT bill_len AS x, bill_dep AS y, species AS facet, sex AS facet2 FROM penguins) ORDER BY x'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","facet":{"row":{"field":"facet","type":"nominal","title":"species"},"column":{"field":"facet2","type":"nominal","title":"sex"}},"spec":{"layer":[{"data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}},{"data":{"name":"layer_1"},"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}]}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, species AS facet, sex AS facet2 FROM penguins', layer_1='SELECT * FROM (SELECT bill_len AS x, bill_dep AS y, species AS facet, sex AS facet2 FROM penguins) ORDER BY x'}
 
 # 2D facet composes with SCALE on a regular channel.
 query TT
 VISUALIZE bill_len AS x, bill_dep AS y, species AS color FROM penguins DRAW point FACET BY species, sex SCALE color TO viridis
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"row":{"field":"facet","type":"nominal"},"column":{"field":"facet2","type":"nominal"}},"spec":{"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"color":{"field":"color","type":"nominal","scale":{"scheme":"viridis"}}}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, species AS color, species AS facet, sex AS facet2 FROM penguins'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"row":{"field":"facet","type":"nominal","title":"species"},"column":{"field":"facet2","type":"nominal","title":"sex"}},"spec":{"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"color":{"field":"color","type":"nominal","scale":{"scheme":"viridis"}}}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, species AS color, species AS facet, sex AS facet2 FROM penguins'}
 
 # 2D facet composes with TITLE.
 query TT
 VISUALIZE bill_len AS x, bill_dep AS y FROM penguins DRAW point FACET BY species, sex TITLE 'Bill morphology'
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"row":{"field":"facet","type":"nominal"},"column":{"field":"facet2","type":"nominal"}},"spec":{"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}},"title":{"text":"Bill morphology"}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, species AS facet, sex AS facet2 FROM penguins'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"row":{"field":"facet","type":"nominal","title":"species"},"column":{"field":"facet2","type":"nominal","title":"sex"}},"spec":{"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}},"title":{"text":"Bill morphology"}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, species AS facet, sex AS facet2 FROM penguins'}
 
 # Paren-wrapped expressions are valid (tokenizer preserves them).
 query TT
 VISUALIZE bill_len AS x, bill_dep AS y FROM penguins DRAW point FACET BY coalesce(species, 'NA'), sex
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"row":{"field":"facet","type":"nominal"},"column":{"field":"facet2","type":"nominal"}},"spec":{"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, coalesce(species, \'NA\') AS facet, sex AS facet2 FROM penguins'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"row":{"field":"facet","type":"nominal","title":"coalesce(species, 'NA')"},"column":{"field":"facet2","type":"nominal","title":"sex"}},"spec":{"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, coalesce(species, \'NA\') AS facet, sex AS facet2 FROM penguins'}
 
 # ── Error cases ─────────────────────────────────────────────────────────────
 

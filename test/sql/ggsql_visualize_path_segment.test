@@ -51,7 +51,7 @@ VISUALIZE px AS x, py AS y FROM backwards DRAW path
 query TT
 VISUALIZE px AS x, py AS y FROM walk DRAW path FACET BY id
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"field":"facet","type":"nominal"},"spec":{"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"order":{"value":null}}}}	{layer_0='SELECT px AS x, py AS y, id AS facet FROM walk'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"field":"facet","type":"nominal","title":"id"},"spec":{"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"order":{"value":null}}}}	{layer_0='SELECT px AS x, py AS y, id AS facet FROM walk'}
 
 # path requires x and y.
 statement error

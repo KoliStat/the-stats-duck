@@ -53,7 +53,7 @@ FACET BY species
 SCALE color TO viridis
 TITLE 'CTE composition test'
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"field":"facet","type":"nominal"},"spec":{"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"color":{"field":"color","type":"nominal","scale":{"scheme":"viridis"}}}},"title":{"text":"CTE composition test"}}	{layer_0='WITH d AS (SELECT * FROM penguins) SELECT bill_len AS x, bill_dep AS y, species AS color, species AS facet FROM d'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"field":"facet","type":"nominal","title":"species"},"spec":{"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"color":{"field":"color","type":"nominal","scale":{"scheme":"viridis"}}}},"title":{"text":"CTE composition test"}}	{layer_0='WITH d AS (SELECT * FROM penguins) SELECT bill_len AS x, bill_dep AS y, species AS color, species AS facet FROM d'}
 
 # ─── Leading comments are skipped ───────────────────────────────────────────
 

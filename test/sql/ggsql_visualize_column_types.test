@@ -157,7 +157,7 @@ VISUALIZE g AS x FROM obs DRAW histogram
 query TT
 VISUALIZE g AS x, val AS y FROM obs DRAW violin
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"transform":[{"density":"y","groupby":["x"]}],"mark":{"type":"area","orient":"horizontal"},"encoding":{"y":{"field":"value","type":"quantitative"},"x":{"field":"density","type":"quantitative","stack":"center","impute":null,"axis":null},"column":{"field":"x","type":"nominal"}}}	{layer_0='SELECT g AS x, val AS y FROM obs'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"transform":[{"density":"y","groupby":["x"]}],"mark":{"type":"area","orient":"horizontal"},"encoding":{"y":{"field":"value","type":"quantitative"},"x":{"field":"density","type":"quantitative","stack":"center","impute":null,"axis":null},"column":{"field":"x","type":"nominal","title":"g"}}}	{layer_0='SELECT g AS x, val AS y FROM obs'}
 
 # Every layer reads the same columns, so every layer gets the type.
 query TT
@@ -169,7 +169,7 @@ VISUALIZE g AS x, val AS y FROM obs DRAW boxplot DRAW point
 query TT
 VISUALIZE g AS x, val AS y FROM obs DRAW boxplot FACET BY flag
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"field":"facet","type":"nominal"},"spec":{"mark":"boxplot","encoding":{"x":{"field":"x","type":"nominal"},"y":{"field":"y","type":"quantitative"}}}}	{layer_0='SELECT g AS x, val AS y, flag AS facet FROM obs'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"field":"facet","type":"nominal","title":"flag"},"spec":{"mark":"boxplot","encoding":{"x":{"field":"x","type":"nominal"},"y":{"field":"y","type":"quantitative"}}}}	{layer_0='SELECT g AS x, val AS y, flag AS facet FROM obs'}
 
 # A SCALE clause is written into the channel as before.
 query TT

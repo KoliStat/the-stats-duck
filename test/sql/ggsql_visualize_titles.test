@@ -33,7 +33,7 @@ VISUALIZE bill_len AS x, bill_dep AS y, species AS color FROM penguins DRAW poin
 query TT
 VISUALIZE bill_len AS x, bill_dep AS y FROM penguins DRAW point FACET BY species TITLE 'Per-species view'
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"field":"facet","type":"nominal"},"spec":{"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}},"title":{"text":"Per-species view"}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, species AS facet FROM penguins'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"facet":{"field":"facet","type":"nominal","title":"species"},"spec":{"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}},"title":{"text":"Per-species view"}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, species AS facet FROM penguins'}
 
 # TITLE on a multi-layer spec lands at the outer level, not per-layer.
 query TT

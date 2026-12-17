@@ -147,6 +147,87 @@ bool Has2DFacet(const VisualizeStatement &stmt) {
 	return false;
 }
 
+// A mark may show an aesthetic as a facet channel of its own instead of as the
+// channel of that name. The violin does: its x is a `column` facet, and its
+// "x" channel is the density axis, which it hides. Returns the position of the
+// opening brace of that facet channel in the layer body, or npos.
+size_t FindFacetChannel(const string &layer_body, const string &aesthetic) {
+	static const char *const kFacetChannels[] = {"column", "row", "facet"};
+	for (const char *facet_channel : kFacetChannels) {
+		string needle = string("\"") + facet_channel + "\":{\"field\":\"" + aesthetic + "\"";
+		size_t pos = layer_body.find(needle);
+		if (pos != string::npos) {
+			return layer_body.find('{', pos);
+		}
+	}
+	return string::npos;
+}
+
+// The default title of a header: the source expression of the aesthetic, as
+// the statement has it (#48). Vega-Lite would take the field name, which is
+// the alias of the layer SQL ("x", "facet"). An expression that is one quoted
+// identifier is written without its quotes.
+string SourceTitle(const VisualizeStatement &stmt, const string &aesthetic) {
+	for (const auto &a : stmt.aesthetics) {
+		if (!StringUtil::CIEquals(a.aesthetic, aesthetic)) {
+			continue;
+		}
+		const string &expr = a.expression;
+		if (expr.size() < 2 || expr.front() != '"' || expr.back() != '"') {
+			return expr;
+		}
+		string name;
+		for (size_t i = 1; i + 1 < expr.size(); i++) {
+			if (expr[i] == '"') {
+				if (i + 2 < expr.size() && expr[i + 1] == '"') {
+					i++; // "" inside a quoted identifier is one quote
+				} else {
+					return expr; // the quote ends the identifier: more text follows
+				}
+			}
+			name += expr[i];
+		}
+		return name;
+	}
+	return "";
+}
+
+// The title of the header that shows an aesthetic, as a JSON string: the last
+// LABEL of the aesthetic, or else its source expression.
+string HeaderTitleJson(const VisualizeStatement &stmt, const string &aesthetic) {
+	string title_json = "\"" + JsonEscape(SourceTitle(stmt, aesthetic)) + "\"";
+	for (const auto &scale : stmt.scales) {
+		if (scale.sub_object == "axis" && scale.property == "title" &&
+		    StringUtil::CIEquals(scale.aesthetic, aesthetic)) {
+			title_json = scale.value_json;
+		}
+	}
+	return title_json;
+}
+
+// `,"title":<title>` for the header of a FACET BY aesthetic ("facet", "facet2").
+string FacetTitleMember(const VisualizeStatement &stmt, const string &aesthetic) {
+	return ",\"title\":" + HeaderTitleJson(stmt, aesthetic);
+}
+
+// Give a title to each facet channel that a mark wrote for an aesthetic. This
+// pass runs last. A title is free text, and the passes before this one find
+// the end of a channel object by its first '}'.
+string ApplyHeaderTitles(string layer_body, const VisualizeStatement &stmt) {
+	for (const auto &a : stmt.aesthetics) {
+		size_t open_brace = FindFacetChannel(layer_body, a.aesthetic);
+		if (open_brace == string::npos) {
+			continue;
+		}
+		size_t close_brace = layer_body.find('}', open_brace + 1);
+		if (close_brace == string::npos) {
+			continue;
+		}
+		layer_body.insert(close_brace, ",\"title\":" + HeaderTitleJson(stmt, a.aesthetic));
+	}
+	return layer_body;
+}
+
 // Inject channel sub-objects (e.g. `,"scale":{...}` for TO/ZERO/DOMAIN,
 // `,"axis":{...}` for LABEL) into each encoding channel that has at least one
 // matching ScaleSpec. Relies on the current encoding format using only
@@ -194,6 +275,13 @@ string ApplyScales(string layer_body, const vector<ScaleSpec> &scales) {
 		}
 	}
 	for (const auto &channel : channel_order) {
+		if (FindFacetChannel(layer_body, channel) != string::npos) {
+			// The mark shows this aesthetic as a facet header (a violin's x). A
+			// header has no scale and no axis, and the channel of that name is
+			// not the aesthetic. ApplyHeaderTitles writes the LABEL. The other
+			// options do not apply.
+			continue;
+		}
 		// The clause names the aesthetic; the encoding key is the Vega-Lite
 		// channel, which differs for linewidth and linetype (#94).
 		string needle = "\"" + ggsql::VegaChannelName(channel) + "\":{";
@@ -485,19 +573,24 @@ CompiledResult Compile(ClientContext &context, const VisualizeStatement &stmt) {
 	bool faceted = HasFacet(stmt);
 	bool faceted_2d = Has2DFacet(stmt);
 	string facet_block;
+	// A facet header takes the source expression as its title (#48).
+	const string facet_title = FacetTitleMember(stmt, "facet");
 	if (faceted_2d) {
 		// 2D grid: row × column. Vega-Lite's facet operator with both `row` and
 		// `column` sub-channels.
-		facet_block = "\"facet\":{\"row\":{\"field\":\"facet\",\"type\":\"nominal\"},"
-		              "\"column\":{\"field\":\"facet2\",\"type\":\"nominal\"}},\"spec\":";
+		facet_block = "\"facet\":{\"row\":{\"field\":\"facet\",\"type\":\"nominal\"" + facet_title +
+		              "},\"column\":{\"field\":\"facet2\",\"type\":\"nominal\"" +
+		              FacetTitleMember(stmt, "facet2") + "}},\"spec\":";
 	} else if (faceted) {
 		if (stmt.facet_layout == "rows") {
-			facet_block = "\"facet\":{\"row\":{\"field\":\"facet\",\"type\":\"nominal\"}},\"spec\":";
+			facet_block = "\"facet\":{\"row\":{\"field\":\"facet\",\"type\":\"nominal\"" + facet_title +
+			              "}},\"spec\":";
 		} else if (stmt.facet_layout == "cols") {
-			facet_block =
-			    "\"facet\":{\"column\":{\"field\":\"facet\",\"type\":\"nominal\"}},\"spec\":";
+			facet_block = "\"facet\":{\"column\":{\"field\":\"facet\",\"type\":\"nominal\"" + facet_title +
+			              "}},\"spec\":";
 		} else {
-			facet_block = "\"facet\":{\"field\":\"facet\",\"type\":\"nominal\"},\"spec\":";
+			facet_block =
+			    "\"facet\":{\"field\":\"facet\",\"type\":\"nominal\"" + facet_title + "},\"spec\":";
 		}
 	}
 	CompiledResult out;
@@ -515,6 +608,7 @@ CompiledResult Compile(ClientContext &context, const VisualizeStatement &stmt) {
 		    ApplyColumnTypes(std::move(rendered.layer_body), layer_columns.Get(context, rendered.data_sql));
 		rendered.layer_body = ApplyTypeOverrides(std::move(rendered.layer_body), type_overrides);
 		rendered.layer_body = ApplyScales(std::move(rendered.layer_body), stmt.scales);
+		rendered.layer_body = ApplyHeaderTitles(std::move(rendered.layer_body), stmt);
 
 		string spec = kSpecOpen;
 		spec += R"("data":{"name":")";
@@ -549,6 +643,7 @@ CompiledResult Compile(ClientContext &context, const VisualizeStatement &stmt) {
 		    ApplyColumnTypes(std::move(rendered.layer_body), layer_columns.Get(context, rendered.data_sql));
 		rendered.layer_body = ApplyTypeOverrides(std::move(rendered.layer_body), type_overrides);
 		rendered.layer_body = ApplyScales(std::move(rendered.layer_body), stmt.scales);
+		rendered.layer_body = ApplyHeaderTitles(std::move(rendered.layer_body), stmt);
 		layer_array += R"({"data":{"name":")";
 		layer_array += layer_name;
 		layer_array += R"("},)";
