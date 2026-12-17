@@ -30,7 +30,7 @@ statistician without leaving SQL. The current release covers four areas:
 - **Hypothesis tests** — parametric and non-parametric, with effect sizes and
   confidence intervals returned alongside the test statistic.
 - **Visualizations (VISUALIZE)** — `VISUALIZE … FROM <table> DRAW <mark>`, a
-  Posit-published Grammar-of-Graphics SQL dialect compiled to Vega-Lite v5.
+  Posit-published Grammar-of-Graphics SQL dialect compiled to Vega-Lite v6.
   No server-side rendering: the extension emits a spec + per-layer SQL, and
   the client (browser, notebook, …) runs the SQL and feeds the rows to vega.
 - **Statistical file I/O** — readers and writers for SAS, SPSS, and Stata
@@ -40,8 +40,7 @@ statistician without leaving SQL. The current release covers four areas:
   data, so it works with `GROUP BY`, window frames, and DuckDB's
   parallel execution.
 
-Future releases will add Spearman/Kendall correlations, regression with full
-diagnostics, multiple-testing corrections, and more distribution families.
+[`CHANGELOG.md`](CHANGELOG.md) lists what each release added.
 
 Further documentation:
 
@@ -445,10 +444,12 @@ FROM (SELECT unnest((lm_fit(y, [x1, x2, x1 + x2])).coefficients) AS u FROM t);
 --   x1            2.0579
 --   x2           -0.9787
 --   x3            NULL     -- aliased
-``` All numerics run on the
-shared header-only linear-algebra kernel (`(X'X)⁻¹`, the robust sandwich),
-validated against statsmodels — see `test/cpp/test_lm_fit.cpp`. The bias-reduced
-CR2/CR3 cluster estimators are a planned follow-up.
+```
+
+All numerics run on the shared header-only linear-algebra kernel (`(X'X)⁻¹`,
+the robust sandwich), validated against statsmodels (see
+`test/cpp/test_lm_fit.cpp`). The bias-reduced CR2 and CR3 cluster estimators
+are not implemented.
 
 ### Generalized linear models (`glm_fit`)
 
@@ -1000,7 +1001,7 @@ position and are excluded from `n`.
 ### Visualizations (VISUALIZE parser extension)
 
 A Grammar-of-Graphics SQL dialect: `VISUALIZE` returns a single row with two
-columns — `spec` (a complete Vega-Lite v5 JSON spec) and `layer_sqls` (a
+columns — `spec` (a complete Vega-Lite v6 JSON spec) and `layer_sqls` (a
 `MAP(VARCHAR, VARCHAR)` of named SQL strings, one per layer). The client
 runs each layer's SQL and feeds the rows to vega-embed via the `datasets` API.
 
@@ -1075,6 +1076,12 @@ Vega-Lite's `strokeWidth` and `strokeDash`.
 Upstream ggsql's channel names are accepted as aliases: `colour` for `color`,
 `label` for `text`, `xmin`/`xmax` for `x`/`x2`, `ymin`/`ymax` for `y`/`y2`,
 `xend`/`yend` for `x2`/`y2`. The layer SQL and the spec carry our name.
+
+**Channel types:** a channel that is quantitative by default (`x`, `y`, `size`,
+`opacity`, `linewidth`) follows the SQL type of its column. A `VARCHAR`,
+`BOOLEAN`, `ENUM` or `UUID` column is nominal, and a `DATE` or `TIMESTAMP`
+column is temporal. `VISUALIZE` binds the layer SQL to read the types and reads
+no rows. See [docs/visualize.md](docs/visualize.md#channel-types).
 
 **Type overrides:** append `:quantitative`, `:ordinal`, `:nominal`, or
 `:temporal` to an aesthetic to force its Vega-Lite type

@@ -19,13 +19,13 @@ SELECT * FROM (VALUES
 query TT
 VISUALIZE bill_len AS x, bill_dep AS y, bill_len AS color FROM penguins DRAW heatmap
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"rect","encoding":{"x":{"field":"x","type":"ordinal"},"y":{"field":"y","type":"ordinal"},"color":{"field":"color","type":"quantitative"}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, bill_len AS color FROM penguins'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"rect","encoding":{"x":{"field":"x","type":"ordinal"},"y":{"field":"y","type":"ordinal"},"color":{"field":"color","type":"quantitative"}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, bill_len AS color FROM penguins'}
 
 # Heatmap composes with SCALE TO for the color scheme — typical viridis heatmap.
 query TT
 VISUALIZE bill_len AS x, bill_dep AS y, bill_len AS color FROM penguins DRAW heatmap SCALE color TO viridis
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"rect","encoding":{"x":{"field":"x","type":"ordinal"},"y":{"field":"y","type":"ordinal"},"color":{"field":"color","type":"quantitative","scale":{"scheme":"viridis"}}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, bill_len AS color FROM penguins'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"rect","encoding":{"x":{"field":"x","type":"ordinal"},"y":{"field":"y","type":"ordinal"},"color":{"field":"color","type":"quantitative","scale":{"scheme":"viridis"}}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, bill_len AS color FROM penguins'}
 
 # Heatmap requires a value channel, color or fill (#88) — clean missing-aesthetic error.
 statement error
@@ -38,7 +38,7 @@ VISUALIZE bill_len AS x, bill_dep AS y FROM penguins DRAW heatmap
 query TT
 VISUALIZE bill_len AS x:quantitative, bill_dep AS y, bill_len AS color FROM penguins DRAW heatmap
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"rect","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"ordinal"},"color":{"field":"color","type":"quantitative"}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, bill_len AS color FROM penguins'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"rect","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"ordinal"},"color":{"field":"color","type":"quantitative"}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, bill_len AS color FROM penguins'}
 
 # ─── Density ─────────────────────────────────────────────────────────────────
 
@@ -47,14 +47,14 @@ VISUALIZE bill_len AS x:quantitative, bill_dep AS y, bill_len AS color FROM peng
 query TT
 VISUALIZE bill_len AS x FROM penguins DRAW density
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"transform":[{"density":"x"}],"mark":"area","encoding":{"x":{"field":"value","type":"quantitative"},"y":{"field":"density","type":"quantitative"}}}	{layer_0=SELECT bill_len AS x FROM penguins}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"transform":[{"density":"x"}],"mark":"area","encoding":{"x":{"field":"value","type":"quantitative"},"y":{"field":"density","type":"quantitative"}}}	{layer_0=SELECT bill_len AS x FROM penguins}
 
 # Density with color → grouped density curves (one per category). The color
 # aesthetic flows into both the transform's groupby and the encoding.
 query TT
 VISUALIZE bill_len AS x, species AS color FROM penguins DRAW density
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"transform":[{"density":"x","groupby":["color"]}],"mark":"area","encoding":{"x":{"field":"value","type":"quantitative"},"y":{"field":"density","type":"quantitative"},"color":{"field":"color","type":"nominal"}}}	{layer_0='SELECT bill_len AS x, species AS color FROM penguins'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"transform":[{"density":"x","groupby":["color"]}],"mark":"area","encoding":{"x":{"field":"value","type":"quantitative"},"y":{"field":"density","type":"quantitative"},"color":{"field":"color","type":"nominal"}}}	{layer_0='SELECT bill_len AS x, species AS color FROM penguins'}
 
 # Density requires x — clean missing-aesthetic error.
 statement error
@@ -67,7 +67,7 @@ VISUALIZE bill_len AS y FROM penguins DRAW density
 query TT
 VISUALIZE bill_len AS x FROM penguins DRAW density SCALE y LABEL 'Density'
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"transform":[{"density":"x"}],"mark":"area","encoding":{"x":{"field":"value","type":"quantitative"},"y":{"field":"density","type":"quantitative","axis":{"title":"Density"}}}}	{layer_0=SELECT bill_len AS x FROM penguins}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"transform":[{"density":"x"}],"mark":"area","encoding":{"x":{"field":"value","type":"quantitative"},"y":{"field":"density","type":"quantitative","axis":{"title":"Density"}}}}	{layer_0=SELECT bill_len AS x FROM penguins}
 
 # ─── Regression ──────────────────────────────────────────────────────────────
 
@@ -75,13 +75,13 @@ VISUALIZE bill_len AS x FROM penguins DRAW density SCALE y LABEL 'Density'
 query TT
 VISUALIZE bill_len AS x, bill_dep AS y FROM penguins DRAW regression
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"transform":[{"regression":"y","on":"x"}],"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y FROM penguins'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"transform":[{"regression":"y","on":"x"}],"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y FROM penguins'}
 
 # Regression with color → one fit per category.
 query TT
 VISUALIZE bill_len AS x, bill_dep AS y, species AS color FROM penguins DRAW regression
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"transform":[{"regression":"y","on":"x","groupby":["color"]}],"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"color":{"field":"color","type":"nominal"}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, species AS color FROM penguins'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"transform":[{"regression":"y","on":"x","groupby":["color"]}],"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"color":{"field":"color","type":"nominal"}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, species AS color FROM penguins'}
 
 # Regression requires both x and y.
 statement error
@@ -94,4 +94,4 @@ VISUALIZE bill_len AS x FROM penguins DRAW regression
 query TT
 VISUALIZE bill_len AS x, bill_dep AS y FROM penguins DRAW point DRAW regression
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","layer":[{"data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}},{"data":{"name":"layer_1"},"transform":[{"regression":"y","on":"x"}],"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}]}	{layer_0='SELECT bill_len AS x, bill_dep AS y FROM penguins', layer_1='SELECT bill_len AS x, bill_dep AS y FROM penguins'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","layer":[{"data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}},{"data":{"name":"layer_1"},"transform":[{"regression":"y","on":"x"}],"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}]}	{layer_0='SELECT bill_len AS x, bill_dep AS y FROM penguins', layer_1='SELECT bill_len AS x, bill_dep AS y FROM penguins'}

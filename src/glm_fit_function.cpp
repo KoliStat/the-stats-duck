@@ -852,11 +852,13 @@ void RegisterGlmFit(ExtensionLoader &loader) {
 	                     GlmFitBind4));
 	statsduck::RegisterDocumented(
 	    loader, std::move(set),
-	    "Generalized linear model aggregate — one model per group, fitted by iteratively reweighted "
-	    "least squares over the gaussian, binomial, poisson and gamma families. The binomial "
+	    // The community page shows the first line only. The details follow the newline.
+	    "Generalized linear model aggregate: one model per group, for the gaussian, binomial, "
+	    "poisson and gamma families.\n"
+	    "Fitted by iteratively reweighted least squares. The binomial "
 	    "response is a proportion and the `weights` option is the trial count, so 7 of 10 is y = 0.7 "
 	    "with weight 10. Options go in one trailing STRUCT read by field name: 'link', 'vcov' "
-	    "('const', 'HC0'–'HC3', 'CR0'/'CR1'), 'intercept', 'weights', 'offset' and 'cluster'. "
+	    "('const', 'HC0' to 'HC3', 'CR0'/'CR1'), 'intercept', 'weights', 'offset' and 'cluster'. "
 	    "z_statistic uses a normal reference for every family, including gaussian and gamma where R "
 	    "uses a t.",
 	    {"y", "x", "family", "options"},

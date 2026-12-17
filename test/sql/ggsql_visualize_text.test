@@ -12,7 +12,7 @@ SELECT * FROM (VALUES (1.0, 2.0, 'A'), (3.0, 4.0, 'B')) AS t(x, y, label);
 query TT
 VISUALIZE x AS x, y AS y, label AS text FROM labels DRAW text
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"text","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"text":{"field":"text","type":"nominal"}}}	{layer_0='SELECT x AS x, y AS y, label AS text FROM labels'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"text","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"text":{"field":"text","type":"nominal"}}}	{layer_0='SELECT x AS x, y AS y, label AS text FROM labels'}
 
 # Missing text aesthetic surfaces the standard required-aesthetic error.
 statement error
@@ -30,10 +30,10 @@ SELECT visualize_mark_v1_text() AS info
 query TT
 VISUALIZE x AS x, y AS y, label AS text FROM labels DRAW point
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"text":{"field":"text","type":"nominal"}}}	{layer_0='SELECT x AS x, y AS y, label AS text FROM labels'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"text":{"field":"text","type":"nominal"}}}	{layer_0='SELECT x AS x, y AS y, label AS text FROM labels'}
 
 # Common pattern: scatter with text labels overlaid as a second layer.
 query TT
 VISUALIZE x AS x, y AS y, label AS text FROM labels DRAW point DRAW text
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","layer":[{"data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"text":{"field":"text","type":"nominal"}}},{"data":{"name":"layer_1"},"mark":"text","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"text":{"field":"text","type":"nominal"}}}]}	{layer_0='SELECT x AS x, y AS y, label AS text FROM labels', layer_1='SELECT x AS x, y AS y, label AS text FROM labels'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","layer":[{"data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"text":{"field":"text","type":"nominal"}}},{"data":{"name":"layer_1"},"mark":"text","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"text":{"field":"text","type":"nominal"}}}]}	{layer_0='SELECT x AS x, y AS y, label AS text FROM labels', layer_1='SELECT x AS x, y AS y, label AS text FROM labels'}

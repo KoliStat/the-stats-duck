@@ -2,7 +2,7 @@
 
 `VISUALIZE` is a SQL dialect (a grammar-of-graphics parser extension shipped in
 `stats_duck`) that turns a query into a chart. It does **not** draw anything
-itself — it returns a complete [Vega-Lite v5](https://vega.github.io/vega-lite/)
+itself — it returns a complete [Vega-Lite v6](https://vega.github.io/vega-lite/)
 JSON spec plus the SQL needed to feed it. Your client runs the SQL and hands the
 rows to `vega-embed`.
 
@@ -25,11 +25,17 @@ Every `VISUALIZE` returns **one row, two columns**:
 
 | column | type | what it is |
 |--------|------|------------|
-| `spec` | `VARCHAR` | a full Vega-Lite v5 JSON spec |
+| `spec` | `VARCHAR` | a full Vega-Lite v6 JSON spec |
 | `layer_sqls` | `MAP(VARCHAR, VARCHAR)` | one SQL string per named layer (`layer_0`, `layer_1`, …) |
 
 The client renders it by running each layer's SQL and passing the results to
 vega-embed through its `datasets` API (the spec references them by name).
+
+The spec names the Vega-Lite v6 schema. Vega-Lite 6 and Vega-Lite 5 both draw
+it, and they draw the same marks. Two things differ on Vega-Lite 5. vega-embed
+logs one warning for each chart, because the major version in the schema
+address is not its own. And an axis that is not discrete is 200 pixels long by
+default, where Vega-Lite 6 makes it 300. The spec sets no size.
 
 > A statement that doesn't start with `VISUALIZE` or `VISUALISE` (or `WITH …`
 > followed by one of them) is handled by DuckDB's normal SQL parser, untouched.
@@ -90,11 +96,62 @@ Upstream ggsql's channel names are accepted as aliases: `colour` for `color`,
 the statement is parsed. The layer SQL and the spec carry our name, and a
 `:type` suffix or a `SCALE` clause on the alias applies to our channel.
 
+### Channel types
+
+Each channel has a Vega-Lite type. The defaults:
+
+| channels | default type |
+|----------|--------------|
+| `x`, `y`, `x2`, `y2`, `size`, `opacity`, `linewidth` | quantitative |
+| `color`, `fill`, `stroke`, `shape`, `tooltip`, `text`, `linetype` | nominal |
+
+A channel that is quantitative by default follows the SQL type of its column:
+
+| SQL type of the column | type of the channel |
+|------------------------|---------------------|
+| a number | quantitative |
+| `VARCHAR`, `BOOLEAN`, `ENUM`, `UUID` | nominal |
+| `DATE`, `TIMESTAMP`, `TIMESTAMPTZ` | temporal |
+| any other type, such as `TIME` | quantitative |
+
+So a text column on `x` gives one position per value, and a date column gives a
+time axis:
+
+```sql
+VISUALIZE species AS x, body_mass AS y FROM penguins DRAW boxplot;   -- x is nominal
+VISUALIZE make_date(year, 1, 1) AS x, body_mass AS y FROM penguins DRAW point;   -- x is temporal
+```
+
+Before 0.10 such a channel was quantitative whatever the column was. A text
+column has no numeric extent, so the chart came out empty.
+
+Three rules limit this:
+
+- A type that a mark chooses stays. The `x` of a `bar` is ordinal. The `x` and
+  `y` of a `heatmap` are ordinal. The `color` of a `heatmap` is quantitative,
+  and it follows its column like the channels of the first table.
+- A binned channel stays quantitative, because Vega-Lite bins numbers. This is
+  the `x` of a `histogram` and a channel with `SCALE BINNED`.
+- A channel that is nominal by default stays nominal. A number on `color`
+  gives one color per value. Write `:quantitative` for a gradient.
+
+To read the types, `VISUALIZE` binds each layer SQL once, on the connection of
+the statement. It reads no rows. For a table this costs nothing. For a file
+source such as `read_csv` it opens the file to read its columns. When the layer
+SQL does not bind, for example because the table does not exist yet, the
+channels keep their defaults and the statement still returns its spec. The
+error comes when the client runs the layer SQL.
+
+Vega-Lite converts a temporal column itself when the rows carry text
+(`"2024-01-31"`), dates or milliseconds. One case is an exception: a
+`regression` or a `STAT smooth` over a date column fits nothing when the rows
+carry text, because the fit runs before the conversion. Pass dates or numbers
+for such a layer.
+
 ### Type overrides
 
-VISUALIZE infers each channel's Vega-Lite type (quantitative / nominal / temporal).
-Force it by appending `:type` — handy when an integer should be treated as a
-category:
+Force a type by appending `:type`. It decides before the column does. It is
+handy when an integer should be treated as a category:
 
 ```sql
 VISUALIZE bill_len AS x, bill_dep AS y, year AS color:ordinal FROM penguins DRAW point;
@@ -440,6 +497,10 @@ List everything available:
 SELECT function_name FROM duckdb_functions()
 WHERE function_name LIKE 'visualize_mark_v1_%' ORDER BY 1;
 ```
+
+The rule of [channel types](#channel-types) holds for a custom mark too. A
+channel that the mark writes as quantitative follows the column that the
+mark's layer SQL returns under the name of the field.
 
 ---
 

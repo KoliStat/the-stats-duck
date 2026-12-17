@@ -10,6 +10,11 @@
 // GetFunctionDescriptionIndex), so each function needs exactly one call here
 // regardless of its overload matrix. parameter_names should follow the
 // longest overload. test/sql/function_docs.test enforces coverage.
+//
+// The docs page shows the first line of a description and nothing else. Write
+// one statement of what the function does in at most 200 characters, then a
+// "\n", then the details. Use no em dash and no en dash. The same test checks
+// both rules.
 //===----------------------------------------------------------------------===//
 
 #include "duckdb/main/extension/extension_loader.hpp"

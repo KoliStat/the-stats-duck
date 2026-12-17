@@ -20,14 +20,14 @@ query TT
 WITH c AS (SELECT n, m FROM t) -- it's filtered
 VISUALISE n AS x, m AS y FROM c DRAW point
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='WITH c AS (SELECT n, m FROM t) SELECT n AS x, m AS y FROM c'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='WITH c AS (SELECT n, m FROM t) SELECT n AS x, m AS y FROM c'}
 
 # A block comment with a parenthesis.
 query TT
 WITH c AS (SELECT n, m FROM t) /* note ( */
 VISUALIZE n AS x, m AS y FROM c DRAW point
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='WITH c AS (SELECT n, m FROM t) SELECT n AS x, m AS y FROM c'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='WITH c AS (SELECT n, m FROM t) SELECT n AS x, m AS y FROM c'}
 
 # The keyword inside a comment does not make a statement ours.
 statement error
@@ -43,7 +43,7 @@ query TT
 VISUALISE--chart
 n AS x, m AS y FROM t DRAW point
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT n AS x, m AS y FROM t'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT n AS x, m AS y FROM t'}
 
 # --- 3. `VISUALIZE(` without a space ------------------------------------------
 
@@ -73,7 +73,7 @@ Expected 'AS' before aesthetic '(n AS x)'
 query TT
 WITH visualise AS (SELECT n, m FROM t) VISUALIZE n AS x, m AS y FROM visualise DRAW point
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='WITH visualise AS (SELECT n, m FROM t) SELECT n AS x, m AS y FROM visualise'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='WITH visualise AS (SELECT n, m FROM t) SELECT n AS x, m AS y FROM visualise'}
 
 # The same CTE name in a statement that is not ours.
 statement error
@@ -87,13 +87,13 @@ Parser Error
 query TT
 WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < 3) VISUALIZE n AS x, n AS y FROM r DRAW point
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < 3) SELECT n AS x, n AS y FROM r'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='WITH RECURSIVE r(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM r WHERE n < 3) SELECT n AS x, n AS y FROM r'}
 
 # Two CTEs, MATERIALIZED, a column list on the second.
 query TT
 WITH a AS MATERIALIZED (SELECT n, m FROM t), b(n, m) AS (SELECT * FROM a) VISUALIZE n AS x, m AS y FROM b DRAW point
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='WITH a AS MATERIALIZED (SELECT n, m FROM t) , b(n, m) AS (SELECT * FROM a) SELECT n AS x, m AS y FROM b'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='WITH a AS MATERIALIZED (SELECT n, m FROM t) , b(n, m) AS (SELECT * FROM a) SELECT n AS x, m AS y FROM b'}
 
 # A WITH clause without AS, followed by the keyword: ours, with an error that
 # names the WITH clause instead of DuckDB's error at the first keyword.

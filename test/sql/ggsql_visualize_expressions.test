@@ -12,25 +12,25 @@ SELECT * FROM (VALUES (39.1, 18.7, 'Adelie'), (39.5, 17.4, 'Adelie'), (44.0, 18.
 query TT
 VISUALIZE bill_len * 2 AS x, bill_dep + 1 AS y FROM penguins DRAW point
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT bill_len * 2 AS x, bill_dep + 1 AS y FROM penguins'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT bill_len * 2 AS x, bill_dep + 1 AS y FROM penguins'}
 
 # Function call without inline commas works (parens preserved as separate tokens, joined with spaces).
 query TT
 VISUALIZE bill_len AS x, log(bill_dep) AS y FROM penguins DRAW point
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT bill_len AS x, log(bill_dep) AS y FROM penguins'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}	{layer_0='SELECT bill_len AS x, log(bill_dep) AS y FROM penguins'}
 
 # Boolean expression maps to the color aesthetic.
 query TT
 VISUALIZE bill_len AS x, bill_dep AS y, bill_len > 40 AS color FROM penguins DRAW point
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"color":{"field":"color","type":"nominal"}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, bill_len > 40 AS color FROM penguins'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"},"color":{"field":"color","type":"nominal"}}}	{layer_0='SELECT bill_len AS x, bill_dep AS y, bill_len > 40 AS color FROM penguins'}
 
 # Expression mixed with multi-layer (4a × 4c interaction).
 query TT
 VISUALIZE bill_len + bill_dep AS x, bill_dep AS y FROM penguins DRAW point DRAW line
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","layer":[{"data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}},{"data":{"name":"layer_1"},"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}]}	{layer_0='SELECT bill_len + bill_dep AS x, bill_dep AS y FROM penguins', layer_1='SELECT * FROM (SELECT bill_len + bill_dep AS x, bill_dep AS y FROM penguins) ORDER BY x'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","layer":[{"data":{"name":"layer_0"},"mark":"point","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}},{"data":{"name":"layer_1"},"mark":"line","encoding":{"x":{"field":"x","type":"quantitative"},"y":{"field":"y","type":"quantitative"}}}]}	{layer_0='SELECT bill_len + bill_dep AS x, bill_dep AS y FROM penguins', layer_1='SELECT * FROM (SELECT bill_len + bill_dep AS x, bill_dep AS y FROM penguins) ORDER BY x'}
 
 # Empty expression before AS — clean error.
 statement error

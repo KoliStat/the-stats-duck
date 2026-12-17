@@ -11,13 +11,13 @@ SELECT * FROM (VALUES (39.1), (39.5), (40.3), (36.7), (39.3), (44.0)) AS t(bill_
 query TT
 VISUALIZE bill_len AS x FROM penguins DRAW histogram
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"bar","encoding":{"x":{"field":"x","type":"quantitative","bin":true},"y":{"aggregate":"count","type":"quantitative"}}}	{layer_0=SELECT bill_len AS x FROM penguins}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"bar","encoding":{"x":{"field":"x","type":"quantitative","bin":true},"y":{"aggregate":"count","type":"quantitative"}}}	{layer_0=SELECT bill_len AS x FROM penguins}
 
 # y aesthetic is silently ignored for histogram (vega-lite computes count)
 query TT
 VISUALIZE bill_len AS x, bill_len AS y FROM penguins DRAW histogram
 ----
-{"$schema":"https://vega.github.io/schema/vega-lite/v5.json","data":{"name":"layer_0"},"mark":"bar","encoding":{"x":{"field":"x","type":"quantitative","bin":true},"y":{"aggregate":"count","type":"quantitative"}}}	{layer_0='SELECT bill_len AS x, bill_len AS y FROM penguins'}
+{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"name":"layer_0"},"mark":"bar","encoding":{"x":{"field":"x","type":"quantitative","bin":true},"y":{"aggregate":"count","type":"quantitative"}}}	{layer_0='SELECT bill_len AS x, bill_len AS y FROM penguins'}
 
 statement error
 VISUALIZE bill_len AS y FROM penguins DRAW histogram
